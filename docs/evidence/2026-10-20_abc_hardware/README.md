@@ -19,6 +19,10 @@ hardware run recorded the same ONNX hashes.
 
 ## Preregistered decision rule (2026-10-18, before the trial)
 
+The full preregistration, with Amendment 1 (also 2026-10-18, before block 1), is
+[`PREREGISTRATION.md`](PREREGISTRATION.md), copied verbatim from commit `dbb6611`
+on the development branch. Its summary:
+
 - Primary measure: tape forward displacement under both rear feet, as a
   fraction F of the commanded distance.
 - An arm "walked further than A" if its mean F exceeds A's by at least 0.10,
@@ -113,4 +117,5 @@ hardware run recorded the same ONNX hashes.
 | `compare/comparison.json`, `compare/comparison.md` | per-block table and per-arm statistics |
 | `compare/*.png` | forward fraction, drift, odometry vs tape, trial order |
 | `metadata_corrections.json`, `operator_tape_readings.jsonl` | tape corrections and the raw relay |
+| `PREREGISTRATION.md` | the preregistration and Amendment 1, verbatim |
 | `SHA256SUMS` | checksums of every file here |
