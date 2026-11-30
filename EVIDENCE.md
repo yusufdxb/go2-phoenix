@@ -2,16 +2,16 @@
 
 Last reviewed: 2026-11-17 (A/B/C walking trial and first MARK hardware runs added; Gate 8 forward-walking criterion met on one command). This page exists so a reviewer can see, at a glance,
 what is **verified by reproducible artifact**, what is **inferred from
-indirect evidence**, and what is **not yet validated** in this repo. If a
+indirect evidence**, and what is **open** in this repo. If a
 claim in the README is not listed here as Verified, treat it as Inferred or
-Not validated until proven otherwise.
+Open until proven otherwise.
 
 ## Verified
 
 Claims with a reproducible artifact in this repo or a captured log.
 
 - **Live stand gates and first walking commands on the GO2 (2026-10-06/07)**: a newer
-  walking policy (development branch, not yet published) passed the staged hardware
+  walking policy (development branch, unpublished) passed the staged hardware
   gates at zero command (2 s, 5 s, 3 x 10 s of policy control; max tilt 0.082 rad; no
   target altered by the safety layer), then ran three short walking commands on a
   free floor (no gantry or rope): 0.71 m measured for a 0.3 m/s, 4 s command (about 60 %), 17-19 deg for a
@@ -26,8 +26,8 @@ Claims with a reproducible artifact in this repo or a captured log.
   C: broad 0-1.6 N m). In MuJoCo replay over the identified friction family, tracking error
   falls from 0.585 (incumbent) to 0.258 (B) and 0.128 (C) on the hardware command presets;
   both pass ONNX parity and the sim2sim gate. In the frictionless environment B and C
-  overshoot the command. Not reproducible from this repository yet: the training
-  implementation and the model binaries are not public. Evidence and limits:
+  overshoot the command. Reproduction needs the training implementation and the
+  model binaries, which are kept out of this repository. Evidence and limits:
   [docs/evidence/2026-10-17_friction_model/](docs/evidence/2026-10-17_friction_model/README.md).
 
 - **A/B/C walking trial on the physical GO2 (2026-10-20, preregistered)**: incumbent (A)
@@ -60,7 +60,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   scrubbed; the numbers are inlined here so the claim stays checkable.)
   Caveat (audit 2026-05-21): this gate compares ONNX vs TorchScript exports
   of the *same* `_ExportablePolicy` wrapper, so it verifies runtime numeric
-  parity but **cannot** catch a wrong wrapper. The audit found that
+  parity but cannot catch a wrong wrapper. The audit found that
   `export._load_normalizer` searched for checkpoint keys rsl_rl 3.x never
   writes (the `EmpiricalNormalization` buffers live inside `actor_state_dict`
   as `obs_normalizer._mean/_var`), so every pre-2026-05-21 export silently
@@ -80,7 +80,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   2026-04-21 run (a deploy-only per-step rate limiter, all four hip joints set
   to 0.0 in `deploy_stand_v2.yaml` while training used +0.1 left / -0.1 right,
   and `base_lin_vel` fed to the policy as zeros), and which dominates is
-  pending an ablation (`scripts/deploy_ablation.py` on the
+  Open until the ablation runs (`scripts/deploy_ablation.py` on the
   `feat/causal-viability-replication` branch, [record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)). The winning recipe
   (`configs/env/stand_v3_h25.yaml`: `action_rate -3` + per-motor
   `slew_sat_hinge -25` + full `[0.85,1.15]` actuator DR, 800-iter fine-tune)
@@ -113,7 +113,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   which directly motivated stand-v2.
 - **Mode-switch runtime**: `policy.mode_switch.enabled` flag, hysteresis +
   25-tick linear blend, unit-tested; runtime path is implemented
-  and tested, but see "Not validated" below for hardware status.
+  and tested, see "Open items" below for hardware status.
 - **Fail-closed safety semantics**: every safety gate (`estop_publisher_missing`,
   `estop_heartbeat_stale`, `external_estop`, `sensor_missing`, `sensor_stale`)
   is a free function in `src/phoenix/sim2real/safety.py` with unit tests in
@@ -127,11 +127,11 @@ Claims supported by indirect evidence but not directly measured.
 - **"Phoenix loop" generalizes sim → real → fine-tune → real.** The
   *architecture* exists end-to-end (env, training, ONNX export, ROS 2
   deploy, failure detector + parquet logger, replay, adaptation). The loop
-  has **not closed once on real failure data**: see "Not validated".
+  has not closed on real failure data (see "Open items").
 - **stand-v2 will hold the robot upright on hardware.** Inferred from sim
   rollout (16/16) + parity gate (3.8e-06) + the 2026-04-20 dryrun showing
   16.67% slew sat localized to rear thighs (posture-mismatch, not policy
-  fault). Not yet a live 10s × 3 stand.
+  fault). The live 10 s × 3 stand is Open.
 - **The 2026-04-19 single-policy path is exhausted.** Supported by 4
   converging negative runs, not by a formal exploration of the
   reward-weight space.
@@ -139,34 +139,31 @@ Claims supported by indirect evidence but not directly measured.
   unit-tested in sim; behavior on hardware is inferred from the two
   sub-policies' individual behavior, not measured as a switched system.
 
-## Not validated
+## Open items
 
-Claims that require hardware time or untaken experiments. Treat as **not yet
-true**.
+Claims that require hardware time or further experiments. Treat as Open.
 
 - **Gate 7 with the stand-v3-h25 policy**: 10 s live stand x3 on real GO2 in low-level mode.
-  Not re-run (the gate passed on 2026-10-06 with a newer walking policy, see Verified).
+  Re-run is Open (the gate passed on 2026-10-06 with a newer walking policy, see Verified).
   The stand-v3-h25 sim slew figures (3.30% / 2.91%) that were read as clearing
   the <5% gate are legacy-metric and superseded (see Verified above), and the
-  cause of the 2026-04-21 saturation is pending an ablation, so the sim-side
-  blocker is not shown to be resolved. Live hardware retry still owed (the dev workstation now goes to the lab; no T7 staging).
+  cause of the 2026-04-21 saturation is Open until the ablation runs, so the sim-side
+  blocker is not shown to be resolved. Live hardware retry is Open (the dev workstation now goes to the lab; no T7 staging).
 - **Gate 8 beyond one forward command**: the friction-aware retrains walked the full
   commanded distance forward on hardware (see Verified, 2026-10-20), but turns, faster
-  commands and a second floor surface have not been tested on the robot.
+  commands and a second floor surface are Open on the robot.
 - **Friction under load**: the 1.25-1.5x factor that makes the replay match is a
-  hypothesis (friction measured unloaded, legs hanging); not measured.
+  hypothesis (friction measured unloaded, legs hanging); loaded measurement is Open.
 - **Failure-curriculum adaptation against real-robot parquets.**
   `adaptation.yaml` ships with `failure_sample_fraction: 0.0`; the headline
   adaptation result (16.64 / 100% on slippery) is **plain warm-start PPO**,
-  not the failure curriculum. The reset bridge is wired and unit-tested but
-  has never been driven by real captures.
+  not the failure curriculum. The reset bridge is wired and unit-tested; driving it with real captures is Open.
 - **Adapt result generalization.** The `phoenix-adapt` numbers are sim-on-sim
-  (slippery overlay) and have not been tested against unseen disturbances or
-  on the real robot.
+  (slippery overlay); unseen disturbances and the real robot are Open.
 - **Halton replay reconstruction in Isaac Sim.** Pure-numpy translation in
   `replay/apply_variations.py` is unit-tested; the Isaac-Sim
   mass/friction/init-velocity hand-off in `replay/reconstruct.py` has been
-  exercised locally but has no hardware-rollout comparison.
+  exercised locally but hardware-rollout comparison is Open.
 - **Cross-terrain transfer of v3b.** Trained and evaluated on flat-v0 only.
   Rough-v0 was retired after the 2026-04-14 dryrun showed 99.5% slew sat.
 
