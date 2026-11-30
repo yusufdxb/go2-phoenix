@@ -87,11 +87,10 @@ Full milestone trail: [`docs/changelog.md`](docs/changelog.md).
 | Live on-robot stand (Gate 7) | 2026-10-06: a newer walking policy at zero command passed 2 s, 5 s and 3 x 10 s live stands; the stand-v3-h25 retry is on the Roadmap | GO2 |
 | Live velocity tracking (Gate 8) | 2026-10-07: first walking commands, on a free floor; under-tracks (about 60 % forward, 20 % yaw); cause measured as joint friction (see above) | GO2, MuJoCo replay |
 | Joint-friction measurement | static friction 0.24-0.35 N m (hips), 0.17-0.34 N m (thighs), 0.42-0.96 N m (calves) | GO2 (hung robot probe) |
-| Stand-mark and free-floor A/B/C trials; friction-aware retrain | [`2026-11-05 MARK`](docs/evidence/2026-11-05_mark_hardware/README.md), [`2026-10-20 A/B/C`](docs/evidence/2026-10-20_abc_hardware/README.md), [`2026-10-17 friction model`](docs/evidence/2026-10-17_friction_model/README.md) | GO2 (MARK, A/B/C); Isaac Lab / MuJoCo (friction model) |
+| Stand-mark and free-floor A/B/C trials; friction-aware retrain | Friction-aware retrains on a free floor (2026-10-20, 12 blocks, n = 4 per arm): forward fraction A 0.677 (incumbent), B 0.994 (around the measured friction), C 1.032 (broad 0-1.6 N m), p = 0.029 for B and for C against A. [`2026-11-05 MARK`](docs/evidence/2026-11-05_mark_hardware/README.md), [`2026-10-20 A/B/C`](docs/evidence/2026-10-20_abc_hardware/README.md), [`2026-10-17 friction model`](docs/evidence/2026-10-17_friction_model/README.md) | GO2 (MARK, A/B/C); Isaac Lab / MuJoCo (friction model) |
 
 ## Roadmap
 
-- Retrain with joint-friction randomization around the measured values.
 - Gate 7 retry on the stand-v3-h25 policy: re-export with normalization, confirm the ONNX export behaves as the sim eval predicts, and bring per-step slew saturation under the 5% gate for a 10 s stand.
 - Run the failure-replay fine-tuning loop (hardware failure capture, replay in simulation under a randomized physics sweep, fine-tune, redeploy) on a hardware-captured failure.
 
@@ -202,7 +201,7 @@ domain_randomization:
 All configs are serialized into each run's log directory as `train.yaml` /
 `env.yaml`, so a rollout is fully reproducible from the artifact alone.
 
-## Implementation notes
+## Limitations
 
 - **Failure-curriculum adaptation.** The `reset_bridge` is wired
   (env-origin-relative poses, xyzw to wxyz quat conversion, configurable
