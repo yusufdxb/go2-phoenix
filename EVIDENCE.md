@@ -26,8 +26,8 @@ Claims with a reproducible artifact in this repo or a captured log.
   C: broad 0-1.6 N m). In MuJoCo replay over the identified friction family, tracking error
   falls from 0.585 (incumbent) to 0.258 (B) and 0.128 (C) on the hardware command presets;
   both pass ONNX parity and the sim2sim gate. In the frictionless environment B and C
-  overshoot the command. Not reproducible from this repository yet: the training
-  implementation and the model binaries are not public. Evidence and limits:
+  overshoot the command. Reproduction needs the training implementation and the
+  model binaries, which are kept out of this repository. Evidence and limits:
   [docs/evidence/2026-10-17_friction_model/](docs/evidence/2026-10-17_friction_model/README.md).
 
 - **A/B/C walking trial on the physical GO2 (2026-10-20, preregistered)**: incumbent (A)
