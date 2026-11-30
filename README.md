@@ -43,8 +43,8 @@ reaches 87% of a commanded turn, on the real robot 20% (17 of 86 degrees).
 ## Results
 
 **First live stands and first walking commands on the GO2 (on-robot trial, 2026-10-07).**
-A newer walking policy (trained in Isaac Lab, on a development branch that is not yet
-published) passed every live stand gate on the robot at zero command: 2 s, 5 s and three
+A newer walking policy (trained in Isaac Lab, on an unpublished
+development branch) passed every live stand gate on the robot at zero command: 2 s, 5 s and three
 10 s windows of policy control, body tilt under 0.09 rad, no safety-layer interventions.
 Each live start was a scripted stand-up from the folded pose; the policy took over once the
 robot was standing. It then executed its first walking commands on a free floor (no gantry
