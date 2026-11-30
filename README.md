@@ -2,7 +2,7 @@
 
 # go2-phoenix
 
-**Parity-gated sim-to-real deployment for the Unitree GO2: on-robot stand and walk, and a measured joint-friction gap.**
+**Sim-to-real deployment for the Unitree GO2 with an ONNX parity gate: on-robot stand, under-tracking walk, and a measured joint-friction gap.**
 
 [![CI](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml/badge.svg)](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml)
 &nbsp;![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -18,7 +18,7 @@ torch / onnxruntime parity gate, and deploys it to the real GO2 through a ROS 2 
 node with a fail-closed safety layer. On the robot, a newer walking policy held live
 stands and executed walking commands on a free floor. An active joint-friction probe on
 the robot measured the friction that the training simulator did not model, and replaying
-the walk in MuJoCo with those values reproduces the gap. Every stage is a concrete Python
+the walk in MuJoCo with those values narrows tracking to 66 % / 34-47 %, and about 1.25-1.5x those values matches the robot. Every stage is a concrete Python
 module with its own CLI, configuration, and (where possible) unit tests.
 
 <p align="center">
@@ -48,7 +48,7 @@ published) passed every live stand gate on the robot at zero command: 2 s, 5 s a
 10 s windows of policy control, body tilt under 0.09 rad, no safety-layer interventions.
 Each live start was a scripted stand-up from the folded pose; the policy took over once the
 robot was standing. It then executed its first walking commands on a free floor (no gantry
-or rope). It walks and tracks about 60 % of the commanded forward distance and about 20 % of the
+or rope). It walks but under-tracks: about 60 % of the commanded forward distance and about 20 % of the
 commanded turn, against 89 % and 76 % for the same policy and command profile replayed
 in MuJoCo.
 
@@ -57,7 +57,7 @@ hung robot (feet off the ground, one joint ramped slowly each way until it break
 measured static friction of 0.24-0.35 N m at the hips, 0.17-0.34 N m at the thighs and
 0.42-0.96 N m at the calves; the training simulator modelled none. Replaying the walk
 profiles in MuJoCo with the measured values drops tracking to 66 % / 34-47 %, and about
-1.25-1.5x the measured values (friction rising under load is the leading
+1.25-1.5x the measured values (friction rising under load is the leading, untested
 explanation) matches the robot. Floor friction and control latency do not
 reproduce the gap in simulation.
 
@@ -68,9 +68,9 @@ attribution of that saturation (see [`EVIDENCE.md`](EVIDENCE.md)) is superseded:
 mismatches were live in the 2026-04-21 run (a deploy-only per-step rate
 limiter, all four hip joints set to 0.0 in the deploy config while training
 used +0.1 left / -0.1 right, and `base_lin_vel` fed to the policy as zeros).
-The ablation that ranks the three (`scripts/deploy_ablation.py` on the `feat/causal-viability-replication` branch; see its [superseded-results record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
+Which of the three dominates is open, pending an ablation (`scripts/deploy_ablation.py` on the `feat/causal-viability-replication` branch; see its [superseded-results record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
 
-[`EVIDENCE.md`](EVIDENCE.md) is the verified / inferred ledger for every claim below.
+[`EVIDENCE.md`](EVIDENCE.md) is the verified / inferred / not-validated ledger for every claim below.
 Full milestone trail: [`docs/changelog.md`](docs/changelog.md).
 
 ## Validation
@@ -81,13 +81,13 @@ Full milestone trail: [`docs/changelog.md`](docs/changelog.md).
 | Locomotion policy (stand-v3-h25) | sim eval: 32/32 success. Its slew figures (3.30% nominal / 2.91% under full DR, against a &lt;5% gate) are superseded: they use a legacy raw-action-delta metric that the `feat/causal-viability-replication` branch has since replaced with deploy-equivalent clip activation, so they are not comparable to the 33% hardware figure ([why](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#2-every-simulator-slew-saturation-percentage)) | Isaac Lab |
 | ONNX export and torch / onnxruntime parity gate | `verify_deploy`, max drift 3.8e-06 on the stand-v2 export (2026-04-17) and 4.77e-06 on the stand-v3-h25 export (2026-06-20), both against a 1e-4 tolerance. A 2026-05-21 audit found every pre-audit export dropped observation normalization, so every checkpoint is scheduled for re-export and a fresh parity check before the Gate 7 retry ([EVIDENCE.md](EVIDENCE.md)) | Workstation, CI |
 | ROS 2 deploy stack and fail-closed safety layer | 3 bridges, policy node, shared slew cap; 236 unit tests in CI | CI, GO2 |
-| Deploy stack end-to-end | on-robot trial 2026-04-21 on the Jetson; surfaced the 33% slew saturation | GO2 (Jetson) |
+| Deploy stack end-to-end | on-robot trial 2026-04-21 on the Jetson; surfaced the 33% slew saturation; no stand passed | GO2 (Jetson) |
 | Failure detector and Parquet trajectory logging | rule-based attitude / collapse / slip; unit-tested | CI |
-| Replay and failure-curriculum fine-tune | wired and unit-tested (reset bridge, variation sampler, curriculum scheduler) | CI, Isaac Lab |
-| Live on-robot stand (Gate 7) | 2026-10-06: a newer walking policy at zero command passed 2 s, 5 s and 3 x 10 s live stands | GO2 |
-| Live velocity tracking (Gate 8) | 2026-10-07: first walking commands, on a free floor; about 60 % forward, 20 % yaw; cause measured as joint friction (see above) | GO2, MuJoCo replay |
+| Replay and failure-curriculum fine-tune | wired and unit-tested (reset bridge, variation sampler, curriculum scheduler); not run on real hardware failure data | CI; Isaac Sim hand-off exercised locally |
+| Live on-robot stand (Gate 7) | 2026-10-06: a newer walking policy at zero command passed 2 s, 5 s and 3 x 10 s live stands. The stand-v3-h25 policy itself was not re-run; its 2026-04-21 saturation cause awaits the ablation | GO2 |
+| Live velocity tracking (Gate 8) | 2026-10-07: first walking commands, on a free floor; under-tracks (about 60 % forward, 20 % yaw); cause measured as joint friction (see above) | GO2, MuJoCo replay |
 | Joint-friction measurement | static friction 0.24-0.35 N m (hips), 0.17-0.34 N m (thighs), 0.42-0.96 N m (calves) | GO2 (hung robot probe) |
-| Stand-mark and gantry A/B/C trials | [`2026-11-05 MARK`](docs/evidence/2026-11-05_mark_hardware/README.md), [`2026-10-20 A/B/C`](docs/evidence/2026-10-20_abc_hardware/README.md), [`2026-10-17 friction model`](docs/evidence/2026-10-17_friction_model/README.md) | GO2 |
+| Stand-mark and free-floor A/B/C trials; friction-aware retrain | [`2026-11-05 MARK`](docs/evidence/2026-11-05_mark_hardware/README.md), [`2026-10-20 A/B/C`](docs/evidence/2026-10-20_abc_hardware/README.md), [`2026-10-17 friction model`](docs/evidence/2026-10-17_friction_model/README.md) | GO2 (MARK, A/B/C); Isaac Lab / MuJoCo (friction model) |
 
 ## Roadmap
 
@@ -100,7 +100,7 @@ Full milestone trail: [`docs/changelog.md`](docs/changelog.md).
 Most open-source quadruped RL projects stop at "trained in sim, deployed
 once." Phoenix is built around the loop after the first deployment:
 reproducing real failures in sim, using them as training seeds, and shipping
-a better policy. The full pipeline is driven by YAML configs and ~10 shell
+a better policy. The loop is wired and unit-tested; it has not run on real failure data. The full pipeline is driven by YAML configs and ~10 shell
 entry points.
 
 
@@ -117,7 +117,7 @@ export ISAACLAB_PATH=/path/to/IsaacLab
 ./scripts/deploy.sh checkpoints/phoenix-base/latest.pt
 
 # Once a failure has been recorded on the real robot, replay it in sim
-# (replace with the path of a recorded failure file)
+# (placeholder path; no hardware-captured failure has been replayed)
 ./scripts/replay.sh data/failures/<recorded_failure>.parquet
 
 # Fine-tune with the failure curriculum
