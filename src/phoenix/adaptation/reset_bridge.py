@@ -186,7 +186,7 @@ def install(
                 # wrong way. Acceptable only because write_velocity is opt-in
                 # and currently unused (failure_sample_fraction 0.0); a proper
                 # fix rotates by the base quaternion before the write. See
-                # README "Known limitations".
+                # docs/VALIDATION.md "Limitations".
                 lin_vel = torch.as_tensor(
                     state.base_lin_vel_body, device=device, dtype=torch.float32
                 )
