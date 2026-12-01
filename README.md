@@ -11,17 +11,15 @@
 
 Sim-to-real locomotion for the Unitree GO2: train a walking policy in simulation, export it to ONNX behind a parity check, and deploy it to the real robot through a ROS 2 node with a fail-closed safety layer. It also measures the joint friction the simulator missed and retrains against it.
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="240">
-  </a>
-</p>
-
-## Headline result
-
 **Walking error cut from 32% to under 1% on the real robot.**
 
 Preregistered on-robot trial. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. A second retrain with broad friction randomization averaged 1.24 m.
+
+<p align="center">
+  <a href="https://youtu.be/eCzeuW2WKgY">
+    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="700">
+  </a>
+</p>
 
 ## What it does
 
@@ -34,9 +32,9 @@ Preregistered on-robot trial. Four walks per policy on one free floor, balanced 
 
 | Measure | Value | Basis |
 |---|---|---|
-| Forward distance / commanded, original policy | 68% | 4 walks, tape |
-| Forward distance / commanded, friction-aware retrain | 99% | 4 walks, tape |
-| Forward distance / commanded, broad-friction retrain | 103% | 4 walks, tape |
+| Walking error, original policy | 32% | 4 walks, tape |
+| Walking error, friction-aware retrain | under 1% | 4 walks, tape |
+| Walking error, broad-friction retrain | 3% overshoot | 4 walks, tape |
 | Permutation p, each retrain against original | 0.029 | Both retrains |
 | Static friction, calves | 0.42 to 0.96 N m | Hung robot probe |
 | ONNX parity drift, walked policies | 1.2e-06 to 1.7e-06 | Tolerance 1e-5 |
