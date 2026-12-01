@@ -30,9 +30,9 @@ attribution of that saturation (see [`EVIDENCE.md`](../EVIDENCE.md)) is supersed
 mismatches were live in the 2026-04-21 run (a deploy-only per-step rate
 limiter, all four hip joints set to 0.0 in the deploy config while training
 used +0.1 left / -0.1 right, and `base_lin_vel` fed to the policy as zeros).
-The record identifies which mismatches were present; ranking them is the job of `scripts/deploy_ablation.py` on the `feat/causal-viability-replication` branch, part of the Gate 7 retry on the Roadmap (see its [superseded-results record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
+The record identifies which mismatches were present; ranking them is the job of `scripts/deploy_ablation.py` on the `feat/causal-viability-replication` branch, part of the Gate 7 retry on the [Roadmap](VALIDATION.md#roadmap) (see its [superseded-results record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
 
-[`EVIDENCE.md`](../EVIDENCE.md) is the verified / inferred / not-validated ledger for every claim below.
+[`EVIDENCE.md`](../EVIDENCE.md) is the verified / inferred / not-validated ledger for every claim here.
 Full milestone trail: [`docs/changelog.md`](changelog.md).
 
 ## Walking comparison, free floor

@@ -34,12 +34,12 @@ Preregistered on-robot trial. Four walks per policy on one free floor, balanced 
 
 | Measure | Value | Basis |
 |---|---|---|
-| Forward distance, original policy | 68% of commanded | 4 walks, tape |
-| Forward distance, friction-aware retrain | 99% of commanded | 4 walks, tape |
-| Forward distance, broad-friction retrain | 103% of commanded | 4 walks, tape |
-| Retrain against original, permutation p | 0.029 | Both retrains |
+| Forward distance / commanded, original policy | 68% | 4 walks, tape |
+| Forward distance / commanded, friction-aware retrain | 99% | 4 walks, tape |
+| Forward distance / commanded, broad-friction retrain | 103% | 4 walks, tape |
+| Permutation p, each retrain against original | 0.029 | Both retrains |
 | Static friction, calves | 0.42 to 0.96 N m | Hung robot probe |
-| ONNX parity drift, largest | 4.77e-06 | Tolerance 1e-4 |
+| ONNX parity drift, walked policies | 1.2e-06 to 1.7e-06 | Tolerance 1e-5 |
 | Unit tests passing in CI | 236 | Torch-free, ROS-free |
 
 ## Quick start
@@ -51,7 +51,7 @@ export ISAACLAB_PATH=/path/to/IsaacLab              # Isaac Lab 3.0+
 pip install -e ".[dev]" && pytest tests -m "not sim and not ros"
 ```
 
-Replay and fine-tune commands, the test breakdown and the layout map are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`checkpoints/phoenix-base/latest.pt` is a placeholder for the path to your trained checkpoint. Replay and fine-tune commands, the test breakdown and the layout map are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Architecture
 
@@ -66,7 +66,7 @@ Training and export run in the Isaac Lab Python context; the ROS 2 deploy stack 
 | Component | Evidence | Environment |
 |---|---|---|
 | Simulation training | PPO, layered YAML configs | Isaac Lab |
-| ONNX export and parity check | Drift under 1e-4 tolerance | Workstation, CI |
+| ONNX export and parity check | Drift below tolerance | Workstation, CI |
 | ROS 2 deploy stack, safety layer | 236 unit tests | CI, GO2 |
 | Live stand and walking | Free floor, no gantry | GO2 |
 | Joint-friction measurement | Hips, thighs, calves | GO2 (hung) |
@@ -74,11 +74,11 @@ Training and export run in the Isaac Lab Python context; the ROS 2 deploy stack 
 
 ## Limitations
 
-- The walking trial is four walks per policy on one floor, with one forward command.
+- The walking trial is four walks per policy, one robot, one day, one floor and one forward command; the preregistration calls it exploratory.
+- Turns were not retested after the retrain; before it, the robot reached about 20% of a commanded turn.
+- Get-up and sit-down in the video are scripted motions, not the policy.
 - Earlier deploy exports dropped observation normalization; every checkpoint is scheduled for re-export and a fresh parity check.
-- Failure-replay fine-tuning is wired and unit-tested, but has not run on a failure captured from the robot.
-- The opt-in velocity write in the failure reset bridge is not rotated into the world frame; it is off by default.
-- Simulator slew-rate figures use a legacy metric and are not comparable to the hardware figure.
+- Failure-replay fine-tuning is wired and unit-tested, but has not run on a failure captured from the robot. More in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Documentation
 

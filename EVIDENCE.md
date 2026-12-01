@@ -103,7 +103,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   v4 was not shipped.
 - **Slew-saturation root-cause analysis**: four training runs (v3b
   fine-tune, slewhinge w=-50, slewhinge w=-5, scratch w=-50) all converge
-  to the same 0.57-0.66 m/s lin_err band. Full table in the original README (now docs/RESULTS.md); full
+  to the same 0.57-0.66 m/s lin_err band. The table was removed from the README in commit 121c64c; see git history. Full
   analysis was recorded in the 2026-04-19 retrain note, removed from this
   repo in the hardware-identity scrub; the four-run convergence band quoted
   here is the result it reported.

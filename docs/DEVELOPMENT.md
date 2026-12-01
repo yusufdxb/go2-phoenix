@@ -7,7 +7,7 @@ Moved from the front-page README.
 Most open-source quadruped RL projects stop at "trained in sim, deployed
 once." Phoenix is designed around the loop after the first deployment:
 reproducing real failures in sim, using them as training seeds, and shipping
-a better policy. The loop is wired and unit-tested in CI. The full pipeline is driven by YAML configs and ~10 shell
+a better policy. Every stage is a concrete Python module with its own CLI, configuration, and (where possible) unit tests. The loop is wired and unit-tested in CI. The full pipeline is driven by YAML configs and ~10 shell
 entry points.
 
 ## Quick start
@@ -76,8 +76,8 @@ asserted estop, not as "OK to keep going." Every gate is a pure function in
 `src/phoenix/sim2real/safety.py` and is unit-tested in `tests/test_safety.py`.
 
 - **Startup is locked.** The policy node refuses to publish until it has
-  received a fresh `/phoenix/estop` heartbeat with `data == False` AND fresh
-  `/imu/data` AND fresh `/joint_states`. During cold startup with any
+  received a fresh `/phoenix/estop` heartbeat with `data == False` and fresh
+  `/imu/data` and fresh `/joint_states`. During cold startup with any
   precondition unmet, the node stays silent; the bridge's own fail-closed
   watchdog holds the motors with conservative `hold_kp` / `hold_kd` gains.
 - **Past the grace window**, an unmet precondition latches the abort with a
