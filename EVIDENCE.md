@@ -50,7 +50,7 @@ Claims with a reproducible artifact in this repo or a captured log.
 - **236 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
   (re-measured 2026-09-30 on `main` with the CI command in a clean Python 3.10
   venv with `.[dev,real]`, no torch: 236 passed, 5 skipped, 4 deselected). Coverage
-  listed in [README §Tests](README.md#tests). CI configured to lazy-import torch
+  listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
   (commit `f235171`).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff
   **3.8e-06** on the stand-v2 candidate, against a 1e-4 tolerance. Serialized
@@ -103,7 +103,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   v4 was not shipped.
 - **Slew-saturation root-cause analysis**: four training runs (v3b
   fine-tune, slewhinge w=-50, slewhinge w=-5, scratch w=-50) all converge
-  to the same 0.57-0.66 m/s lin_err band. Full table in README; full
+  to the same 0.57-0.66 m/s lin_err band. Full table in the original README (now docs/RESULTS.md); full
   analysis was recorded in the 2026-04-19 retrain note, removed from this
   repo in the hardware-identity scrub; the four-run convergence band quoted
   here is the result it reported.
