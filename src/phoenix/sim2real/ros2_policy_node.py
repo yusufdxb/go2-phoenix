@@ -54,7 +54,7 @@ from phoenix.real_world.failure_detector import FailureThresholds
 from phoenix.real_world.run_identity import policy_run_identity
 from phoenix.real_world.trajectory_logger import TrajectoryLogger, TrajectoryStep
 
-from .liveness import NodeLiveness
+from .liveness import DeepQueue, NodeLiveness
 from .mode_switch import ModeSwitchCfg, State, initial_state
 from .mode_switch import step as mode_step
 from .observation import JointOrder, ObservationBuilder
@@ -284,6 +284,9 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             )
             self._logger = TrajectoryLogger(log_parquet, identity=identity)
 
+        self._liveness = NodeLiveness(min(self.sensor_timeout_s, self.estop_timeout_s))
+        self._estop_queue = DeepQueue(self._liveness)
+
         self.node = Node("phoenix_policy_node")
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 
@@ -304,7 +307,6 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         )
         self.cmd_pub = self.node.create_publisher(Float64MultiArray, topics["joint_command"], qos)
 
-        self._liveness = NodeLiveness(self.sensor_timeout_s)
         self._timer = SteadyTimer(self.node, 1.0 / self.rate_hz, self._control_step)
 
     def _still_running(self) -> bool:
@@ -317,7 +319,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         return False
 
     def _on_imu(self, msg):
-        if not self._still_running():
+        if not (self._still_running() and self._liveness.usable()):
             return
         self._latest_imu = msg
         self._latest_imu_ns = self._liveness.arrival_ns()
@@ -325,7 +327,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self._seen_imu = True
 
     def _on_joint_state(self, msg):
-        if not self._still_running():
+        if not (self._still_running() and self._liveness.usable()):
             return
         self._latest_joint_state = msg
         self._latest_joint_state_ns = self._liveness.arrival_ns()
@@ -333,7 +335,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self._seen_joint_state = True
 
     def _on_cmd_vel(self, msg):
-        if not self._still_running():
+        if not (self._still_running() and self._liveness.usable()):
             return
         self._velocity_command = bounded_velocity_command(
             [msg.linear.x, msg.linear.y, msg.angular.z], self.max_command
@@ -342,9 +344,12 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
     def _on_estop(self, msg):
         self._still_running()
-        self._latest_estop_ns = self._liveness.arrival_ns()
-        self._latest_estop_value = bool(msg.data)
-        self._seen_estop = True
+        arrival_ns = self._estop_queue.arrival_ns()
+        if self._liveness.usable():
+            self._latest_estop_ns = arrival_ns
+            self._latest_estop_value = bool(msg.data)
+            self._seen_estop = True
+        # A stop counts at any time, also during the start.
         if msg.data and not self._estopped:
             self._latch_abort("external_estop")
 

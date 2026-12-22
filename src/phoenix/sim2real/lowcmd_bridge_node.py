@@ -10,8 +10,11 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Dry-run by default.** Without ``--live``, publishes to ``/lowcmd_dry``
   only. No motors move. ``--live`` must be passed explicitly per run; there
   is no config toggle and no env var.
-* **Requires /lowstate before publishing.** If the node has never seen a
-  valid LowState, it stays silent.
+* **Requires /lowstate.** If the node has never seen a valid LowState, it stays
+  silent. If LowState stops for longer than ``watchdog_s``, it latches hold: targets
+  must not be clipped around an old posture.
+* **Starts slowly on purpose.** For the first 0.5 s it takes no target and no "held" and
+  sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
   from the last measured joint position. Matches the ``_clip_to_limits``
   behaviour already in ros2_policy_node.
@@ -71,7 +74,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Float64MultiArray
 from unitree_go.msg import LowCmd, LowState
 
-from phoenix.sim2real.liveness import NodeLiveness
+from phoenix.sim2real.liveness import DeepQueue, NodeLiveness
 from phoenix.sim2real.motor_crc import (
     PHOENIX_FOR_MOTOR,
     LowCmdRaw,
@@ -128,6 +131,7 @@ class LowCmdBridge(Node):
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
         self._last_measured_unitree: np.ndarray | None = None
+        self._last_state_ns: int | None = None
         self._estop_latched: bool = False
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
@@ -160,7 +164,8 @@ class LowCmdBridge(Node):
         newest = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=1
         )
-        self._liveness = NodeLiveness(cfg.watchdog_s)
+        self._liveness = NodeLiveness(min(cfg.watchdog_s, cfg.estop_timeout_s))
+        self._estop_queue = DeepQueue(self._liveness)
 
         self._sub_cmd = self.create_subscription(
             Float64MultiArray, cfg.cmd_topic, self._on_cmd, newest
@@ -195,7 +200,7 @@ class LowCmdBridge(Node):
     # --- subscriptions ------------------------------------------------------
 
     def _on_cmd(self, msg: Float64MultiArray) -> None:
-        if not self._still_running():
+        if not (self._still_running() and self._liveness.usable()):
             return
         if len(msg.data) != 12:
             self.get_logger().warn(f"ignoring command with len={len(msg.data)} (expected 12)")
@@ -215,11 +220,15 @@ class LowCmdBridge(Node):
             self.get_logger().warn("LowState has NaN in motor_state.q; discarding")
             return
         self._last_measured_unitree = q
+        self._last_state_ns = self._liveness.arrival_ns()
 
     def _on_estop(self, msg: Bool) -> None:
         self._still_running()
-        self._last_estop_value = bool(msg.data)
-        self._last_estop_ns = self._liveness.arrival_ns()
+        arrival_ns = self._estop_queue.arrival_ns()
+        if self._liveness.usable():
+            self._last_estop_value = bool(msg.data)
+            self._last_estop_ns = arrival_ns
+        # A stop counts at any time, also during the start.
         if msg.data and not self._estop_latched:
             self.get_logger().warn("/phoenix/estop True; bridge latching to hold")
         if msg.data:
@@ -235,6 +244,8 @@ class LowCmdBridge(Node):
             return
 
         now_ns = time.monotonic_ns()
+        if not self._estop_latched and self._is_starting(now_ns):
+            return
 
         self._ticks += 1
         if self._ticks % self._contention_every == 0:
@@ -257,6 +268,15 @@ class LowCmdBridge(Node):
             self.get_logger().warn(f"bridge latching to hold: {reason}")
             self._estop_latched = True
 
+        # Without the measured posture, targets would be clipped around an old one.
+        if not self._estop_latched and sensor_is_stale(
+            last_msg_received_ns=self._last_state_ns,
+            now_ns=now_ns,
+            timeout_s=self._cfg.watchdog_s,
+        ):
+            self.get_logger().error("bridge latching to hold: stale /lowstate")
+            self._estop_latched = True
+
         use_hold = self._estop_latched or self._is_command_stale(now_ns)
         if use_hold or self._last_cmd_phoenix is None:
             target_unitree = self._last_measured_unitree.copy()
@@ -276,6 +296,15 @@ class LowCmdBridge(Node):
             kp, kd = self._cfg.kp, self._cfg.kd
 
         self._publish(target_unitree, kp, kd)
+
+    def _is_starting(self, now_ns: int) -> bool:
+        """Silent until this node has settled, and then until the first deadman message, which
+        gets one timeout to arrive. After that its absence latches."""
+        settled_ns = self._liveness.settled_ns
+        if settled_ns is None:
+            return True
+        waited_s = (now_ns - settled_ns) / 1e9
+        return self._last_estop_ns is None and waited_s <= self._cfg.estop_timeout_s
 
     def _check_single_writers(self) -> None:
         if self._estop_latched:

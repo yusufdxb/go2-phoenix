@@ -2,6 +2,20 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-22: remaining gaps in the age of messages
+
+Each of the first two let the bridge follow dead sources at kp 25 for 0.2 s, measured in real processes under both RMWs.
+
+- A freeze inside the tick, between checking the clock and noting it, went unnoticed. It is one reading of the clock now.
+- A node that started slowly took what had waited in its queues for fresh. Every node now ignores targets, sensor data and "held" for its
+  first 0.5 s of steady running. A "stop" counts at any time.
+- **The bridge latches hold when `/lowstate` stops for more than 0.2 s.** If only the bridge lost it, targets were clipped around an old
+  posture at kp 25 without a latch.
+- A backlog in the deadman queue could look up to 1.9 s newer than it was, under repeated stalls just below the limit. Its messages now
+  count from when the queue was last seen empty. A deadman node therefore publishes at 25 Hz at most (default 10).
+- The bridge measures its own absence against the shorter of its watchdog and its deadman timeout.
+- [How long the motors can follow a dead source](DEVELOPMENT.md#how-long-the-motors-can-follow-a-dead-source).
+
 ## 2026-12-22: a frozen node no longer takes queued messages for fresh
 
 **`main` from `dcfb2ec` up to this fix had a safety defect. Do not run or port the deploy nodes from those commits.** The clock fix of

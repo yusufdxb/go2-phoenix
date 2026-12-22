@@ -78,9 +78,9 @@ class LowStateBridge(Node):
         self.get_logger().info("lowstate bridge up: /lowstate → /joint_states + /imu/data")
 
     def _on_state(self, msg: LowState) -> None:
-        if not self._liveness.running():
+        if not self._liveness.usable():
             # Queued states would go out as new ones. Silence is what the policy node checks.
-            if not self._reported:
+            if self._liveness.away_s is not None and not self._reported:
                 self._reported = True
                 self.get_logger().error(
                     f"this node did not run for {self._liveness.away_s:.2f} s: silent until restarted"
