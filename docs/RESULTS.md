@@ -51,9 +51,13 @@ Three on-screen texts need correcting:
 - "The policy wakes up. It lifts the GO2 off the floor." Getting up from lying flat and
   sitting down are scripted joint motions. The policy takes over once the robot stands.
 - "Gantry test". The walks were on a free floor, without a gantry or rope.
-- "87%" of a commanded turn in simulation. No file in this repository supports that
-  number. The MuJoCo replay without joint friction gives 66 of 86 degrees (76%); the
-  robot reached about 18 (20%).
+- "87%" of a commanded turn in simulation. That number fits a different MuJoCo test of
+  policy A: the steady turning rate at a command of 0.6 rad/s
+  ([0.524 rad/s](evidence/2026-10-17_friction_model/candidates/A_2750/export/sim2sim_gate/gate_report.json)).
+  The robot was told to turn at 0.5 rad/s for 3 s, 86 degrees in all. For that command,
+  MuJoCo without joint friction
+  [gives 66 degrees](evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)
+  (76%), and the robot turned about 18 (about 20%).
 
 <p align="center">
   <a href="https://youtu.be/eCzeuW2WKgY">
