@@ -59,8 +59,4 @@ Three on-screen texts need correcting:
   [gives 66 degrees](evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)
   (76%), and the robot turned about 18 (about 20%).
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="640">
-  </a>
-</p>
+[Watch the video](https://youtu.be/eCzeuW2WKgY)

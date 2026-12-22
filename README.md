@@ -17,9 +17,11 @@ Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balance
 
 **Not shown:** that friction is what made the difference. B and C had 1,000 more training iterations than A, and the control arm, the same fine-tuning without friction, was not run. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
-<a href="https://youtu.be/eCzeuW2WKgY"><img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxres3.jpg" alt="Video still: the GO2 walking on a lab floor without a rope, operator seated behind it" width="560"></a>
+<img src="docs/evidence/2026-10-20_abc_hardware/compare/forward.png" alt="Distance walked as a fraction of the command for all 12 walks. By tape: policy A at about 0.68, B at about 0.99, C at about 1.03. Leg odometry reads lower for every policy." width="560">
 
-*Video, 25 s: the original policy's first steps on a free floor, filmed before the trial. The retrained policies are not in it. Getting up and sitting down are scripted motions, although the on-screen text credits the policy.*
+*All 12 walks. Filled marks are the tape, open marks the robot's own leg odometry, which reads about 14 % short.*
+
+[Video, 25 s](https://youtu.be/eCzeuW2WKgY): the original policy's first steps on a free floor, filmed before the trial. The retrained policies are not in it. Getting up and sitting down are scripted motions, although the on-screen text credits the policy.
 
 ## How the friction was found
 
