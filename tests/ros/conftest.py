@@ -87,7 +87,7 @@ def run(rmw, shim):
     ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
     host stalled the observer measured the host, not the nodes, and is repeated."""
 
-    def go(nodes, signals=(), expect_startup_latch=False, prepare=None, **scenario):
+    def go(nodes, signals=(), expect_startup_latch=False, may_exit=(), prepare=None, **scenario):
         schedule = shim.with_name("schedule")
         env = {
             **os.environ,
@@ -152,7 +152,7 @@ def run(rmw, shim):
                 if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
                     why = f"the bridge latched at the start {logs}"
                     continue
-                signalled = {name for name, _ in signals}
+                signalled = {*may_exit, *(name for name, _ in signals)}
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died}"
             finally:

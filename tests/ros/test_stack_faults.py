@@ -39,6 +39,7 @@ def stack(run, policy):
             at=at,
             duration=duration,
             lowstate_readers=2,  # state bridge and motor bridge
+            ready_target=0.1,
             **scenario,
         )
 
@@ -46,7 +47,9 @@ def stack(run, policy):
 
 
 def commands(seen, since, until=DURATION):
-    return {(round(kp, 3), round(q, 3)) for t, (kp, q) in seen["lowcmd"] if since < t < until}
+    found = {(round(kp, 3), round(q, 3)): t for t, (kp, q) in seen["lowcmd"] if since < t < until}
+    print("last seen:", {k: round(t, 2) for k, t in found.items()})
+    return set(found)
 
 
 def assert_active_before(seen):

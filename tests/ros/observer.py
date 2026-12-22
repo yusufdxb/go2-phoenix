@@ -115,6 +115,7 @@ def main(
     lowstate_readers=1,
     wait_for_motion=False,
     deadman_first=False,
+    ready_target=None,
 ):
     """If a deadman node is under test, it has to report a held button before anything else is
     started: until it hears the remote it says stop, and the bridge and the policy node obey for
@@ -176,8 +177,17 @@ def main(
     )
     spin_until(time.monotonic() + 1.5)
     feeds += late
-    spin_until(time.monotonic() + 40.0, lambda: all(len(v) > 20 for v in seen.values()))
+
+    def ready():
+        # The policy node sends its default pose while it waits for sensors. ``ready_target`` is
+        # what the policy itself asks for, seen at the end of the chain.
+        chain = ready_target is None or abs(seen["lowcmd"][-1][1][1] - ready_target) < 0.01
+        return all(len(v) > 20 for v in seen.values()) and chain
+
+    spin_until(time.monotonic() + 40.0, lambda: all(seen.values()) and ready())
     silent = [name for name, v in seen.items() if len(v) <= 20]
+    if not silent and not ready():
+        silent = ["the policy's own target"]
     if silent:
         print(f"never published: {silent}", file=sys.stderr)
         sys.exit(3)
@@ -208,6 +218,8 @@ def main(
     spin_until(start + at)
     for pid, number in signals:
         os.kill(pid, number)
+    if time.monotonic() - (start + at) > 0.1:
+        stalls.append(time.monotonic())  # the event itself came late: the times mean nothing
     feeds[:] = [f for f in feeds if f.name not in stop]
     for f in feeds:
         if f.name in release:
