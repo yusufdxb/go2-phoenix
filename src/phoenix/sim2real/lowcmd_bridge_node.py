@@ -47,7 +47,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
   runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
   targets and deadman alike, says nothing about now. If it froze while sending, that one
   command still gets out first: decided before the freeze, at ``kp``, clipped around the
-  posture of that time. Hold follows with the next tick, a few milliseconds later.
+  posture of that time. Hold follows as soon as the present posture has been read, at the
+  latest after 0.1 s.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -103,6 +104,8 @@ from phoenix.sim2real.steady_timer import SteadyTimer
 
 #: How often the ROS graph is checked for a second writer.
 CONTENTION_CHECK_S = 0.2
+#: How long after a freeze the bridge waits for a present posture before it holds the old one.
+WAKING_TICKS = 5
 
 
 @dataclass
@@ -142,6 +145,8 @@ class LowCmdBridge(Node):
         self._targets_flow = False  # more than one since the last gap
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
+        self._states_since_waking = 0
+        self._ticks_since_waking = 0
         self._estop_latched: bool = False
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
@@ -234,6 +239,8 @@ class LowCmdBridge(Node):
             return
         self._last_measured_unitree = q
         self._last_state_ns = self._liveness.arrival_ns()
+        if self._liveness.away_s is not None:
+            self._states_since_waking += 1
 
     def _on_estop(self, msg: Bool) -> None:
         self._still_running()
@@ -291,6 +298,13 @@ class LowCmdBridge(Node):
         ):
             self.get_logger().error("bridge latching to hold: stale /lowstate")
             self._estop_latched = True
+
+        if self._liveness.away_s is not None and self._ticks_since_waking < WAKING_TICKS:
+            # The posture may still be the one from before the freeze, and the robot elsewhere by
+            # now. The first message in the queue can be as old, so the second one counts.
+            self._ticks_since_waking += 1
+            if self._states_since_waking < 2:
+                return
 
         use_hold = self._estop_latched or self._is_command_stale(now_ns) or not self._targets_flow
         if use_hold or self._last_cmd_phoenix is None:

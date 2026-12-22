@@ -47,21 +47,26 @@ def timeline(seen, name):
     return steps
 
 
-#: The old message is the first thing out, but the process has to be scheduled first. Measured: up to
-#: 5.6 ms after waking (freeze_window.py), and up to 3.2 ms elsewhere. Half a tick leaves room for a
-#: slower computer and still ends before the next regular message.
-OLD_MESSAGE_S = 0.010
+def made_from(seen, value):
+    """When the input was sent that this message was made from (observer.Feed.next)."""
+    value = value[1] if isinstance(value, list) else value
+    return min((abs(value - 0.1 - mark), t) for t, mark in seen["marks"])[1]
 
 
-def after_waking(seen, name):
+def after_waking(seen, name, frozen_s=FROZEN_S):
     """What came out after the freeze, without the one message that was already being sent.
 
-    That may only be the very first one, within 10 ms, and equal to the last one before the
-    freeze. A second one, a later one or any other stays in the result and fails the test."""
+    That may only be the very first one, and its content has to come from an input from before the
+    freeze. What does not carry the mark of an input has to equal the last message before it. How long it takes says nothing: 56 ms have been measured on a loaded computer. A second
+    one or one made from a later input stays in the result and fails the test."""
     woken = seen["woken"]
-    before = [v for t, v in seen[name] if t < woken]
     after = [(t - woken, v) for t, v in seen[name] if t >= woken]
-    old = bool(after and before and after[0][1] == before[-1] and after[0][0] < OLD_MESSAGE_S)
+    before = [v for t, v in seen[name] if t < woken]
+    old = bool(after and before and after[0][1] == before[-1])
+    if after and name in ("lowcmd", "target") and after[0][1] != list(HOLD):
+        source = made_from(seen, after[0][1])
+        old = source < woken - frozen_s + 0.05
+        print(f"{name}: first after {1000 * after[0][0]:.1f} ms, from the input at {source:.3f} s")
     print(f"{name}: {'one old message, then' if old else 'after waking'}", after[old:][:2], "...")
     return [v for _, v in after[old:]]
 
@@ -142,7 +147,7 @@ def test_policy_sends_no_target_after_a_freeze(run, policy, sources) -> None:
         resume_after=FROZEN_S,
         **scenario,
     )
-    assert any(v == pytest.approx(0.1) for t, v in seen["target"] if t < AT)
+    assert any(v == pytest.approx(0.1, abs=0.005) for t, v in seen["target"] if t < AT)
     timeline(seen, "target")
     assert after_waking(seen, "target") == []
 
@@ -332,7 +337,32 @@ def test_bridge_does_not_follow_the_old_target_of_a_policy_that_wakes(run, polic
         resume_after=FROZEN_S,
         **BRIDGE_ALONE,
     )
-    assert [v for t, v in seen["target"] if t >= seen["woken"]] == [0.1]  # it does arrive
+    assert len([v for t, v in seen["target"] if t >= seen["woken"]]) == 1  # it does arrive
+    assert after_waking(seen, "target") == []
     after = [tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5]
     print("driven after the freeze for", sum(kp == ACTIVE for kp, _ in after) / 50, "s")
     assert set(after) == {HOLD}
+
+
+@pytest.mark.parametrize("stall_s", [0.17, 0.185, 0.2, 0.215])
+def test_bridge_does_not_follow_a_policy_that_stalled_below_its_limit(run, policy, stall_s) -> None:
+    """It wakes in the middle of sending, finds its sensors stale and aborts: the old target and
+    then a default pose were two targets in a row, and the bridge drove for 0.2 s. A policy node
+    that is still in control may go on, that is another matter (docs/DEVELOPMENT.md)."""
+    nodes = _stack(policy, ["lowcmd_bridge_node"])
+    nodes["policy"] = ["trap.py", "send", *nodes["policy"]]
+    seen = run(
+        nodes,
+        outputs=["lowcmd", "target"],
+        at=AT,
+        offset=0.0,
+        duration=AT + 2.0,
+        signals=[("policy", SIGUSR1)],
+        resume_after=stall_s + 0.02,  # the trap closes within one tick
+        **BRIDGE_ALONE,
+    )
+    targets = [(round(t - seen["woken"], 3), v) for t, v in seen["target"] if t >= seen["woken"]]
+    driven = [t for t, (kp, _) in seen["lowcmd"] if t > seen["woken"] + 0.05 and kp == ACTIVE]
+    print(len(targets), "targets:", targets[:3], "driven:", len(driven) / 50, "s")
+    if len(targets) < 10:  # it aborted
+        assert len(targets) <= 1 and not driven

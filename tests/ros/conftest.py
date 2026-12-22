@@ -66,25 +66,29 @@ def shim(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def policy(tmp_path_factory):
-    """Arguments of a policy node whose network always asks for the default pose + 0.1 rad."""
+    return write_policy(tmp_path_factory.mktemp("policy"))
+
+
+def write_policy(d: Path) -> list[str]:
+    """Arguments of a policy node whose network asks for the default pose + 0.1 rad + gyro x, whose
+    changes are below 0.004 (observer.Feed.next)."""
     onnx = pytest.importorskip("onnx")
     helper, floats = onnx.helper, onnx.TensorProto.FLOAT
     graph = helper.make_graph(
         [
-            helper.make_node("MatMul", ["obs", "w"], ["zero"]),
-            helper.make_node("Add", ["zero", "b"], ["action"]),
+            helper.make_node("MatMul", ["obs", "w"], ["gyro"]),
+            helper.make_node("Add", ["gyro", "b"], ["action"]),
         ],
-        "constant",
+        "nearly_constant",
         [helper.make_tensor_value_info("obs", floats, [1, 48])],
         [helper.make_tensor_value_info("action", floats, [1, 12])],
         [
-            helper.make_tensor("w", floats, [48, 12], [0.0] * (48 * 12)),
+            helper.make_tensor("w", floats, [48, 12], [4.0 * (i // 12 == 3) for i in range(576)]),
             helper.make_tensor("b", floats, [12], [0.4] * 12),
         ],
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
     model.ir_version = 8
-    d = tmp_path_factory.mktemp("policy")
     onnx.save(model, d / "policy.onnx")
     config = (REPO / "configs/sim2real/deploy.yaml").read_text()
     # Loaded hosts start four processes slowly; the shipped 15 s is tested by itself.

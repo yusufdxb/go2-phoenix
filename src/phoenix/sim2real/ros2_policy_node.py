@@ -357,7 +357,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
     def _latch_abort(self, reason: str) -> None:
         self._estopped = True
         self._abort_reason = reason
-        logger.warning("ABORT: %s — holding stand pose.", reason)
+        logger.warning("ABORT: %s. No more targets; the bridge holds.", reason)
         # Flush the parquet footer at abort time. A hard kill during the
         # post-abort default-pose hold (e.g. operator SIGKILL after
         # max_runtime latched) otherwise skips shutdown() and leaves a
@@ -396,11 +396,11 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             self._latch_abort("max_runtime")
 
         if self._estopped:
-            # Single default-pose publish already happened at abort time.
-            # Do NOT re-broadcast every tick: the bridge's 0.2s command-stale
-            # watchdog takes over and holds at last-measured q (safe).
-            # Per-tick rebroadcast walked default_q
-            # against real posture → motor fight → Jetson brownout.
+            # An abort sends nothing, also not the default pose once. A node that stalled while
+            # sending gets that old target out when it wakes; a second one right after it looks
+            # like a policy in control, and the bridge would drive on both for its 0.2 s. The
+            # bridge holds when the targets stop. Sending the default pose on every tick walked
+            # default_q against the real posture: motor fight, Jetson brownout.
             return
 
         startup, startup_reason = startup_state(
@@ -423,22 +423,18 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             # A required topic never arrived within first_message_timeout_s.
             # Latch abort with the specific missing-topic reason.
             self._latch_abort(startup_reason or "first_message_timeout_unknown")
-            self._publish_default_pose()
             return
 
         if self._step_idx % CONTENTION_CHECK_TICKS == 0:
             if self.node.count_publishers(self._cmd_vel_topic) > 1:
                 self._latch_abort("cmd_vel_contention")
-                self._publish_default_pose()
                 return
 
         # startup == "ready": fall through to the steady-state freshness check.
         ok, reason = self._ready_to_command_motion(now_ns)
         if not ok:
-            # Steady-state failure (stale heartbeat, dropped sensor) — publish
-            # the safe default stand pose and latch abort.
+            # Steady-state failure (stale heartbeat, dropped sensor).
             self._latch_abort(reason or "unknown_safety_gate")
-            self._publish_default_pose()
             return
 
         idx = self.joint_order.remap(list(self._latest_joint_state.name))
@@ -448,7 +444,6 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         # Fail closed on bad sensor data.
         if not np.all(np.isfinite(q)) or not np.all(np.isfinite(qd)):
             self._latch_abort("nan_in_joint_state")
-            self._publish_default_pose()
             return
 
         ori = self._latest_imu.orientation
@@ -457,7 +452,6 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
         if abs(pitch) > self.thresholds.pitch_rad or abs(roll) > self.thresholds.roll_rad:
             self._latch_abort(f"attitude pitch={pitch:.2f} roll={roll:.2f}")
-            self._publish_default_pose()
             return
 
         base_ang_vel = np.asarray(
@@ -666,16 +660,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self.cmd_pub.publish(msg)
 
     def shutdown(self) -> None:
-        import rclpy
-
-        # If rclpy has already been torn down (e.g. Ctrl-C propagated through
-        # spin), publishing raises RCLError. The ABI is: only publish when the
-        # default context is still valid.
-        if rclpy.ok():
-            try:
-                self._publish_default_pose()
-            except Exception as exc:  # noqa: BLE001 - best-effort safe pose
-                logger.warning("shutdown: default-pose publish failed: %s", exc)
+        # No last target: see _control_step for why an abort sends none either.
         if self._logger is not None:
             self._logger.close("shutdown")
             self._logger = None
