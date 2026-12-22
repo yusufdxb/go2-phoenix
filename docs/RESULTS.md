@@ -37,16 +37,23 @@ Full milestone trail: [`docs/changelog.md`](changelog.md).
 
 ## Walking comparison, free floor
 
-Preregistered on-robot trial. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. Forward fraction (tape distance over commanded distance): incumbent policy A 0.677, retrain B (friction randomized around the measured values) 0.994, retrain C (broad friction randomization, 0 to 1.6 N m) 1.032. Policy C averaged about 1.24 m of the 1.20 m commanded. Full protocol, per-trial data and limits: [`evidence/2026-10-20_abc_hardware/`](evidence/2026-10-20_abc_hardware/README.md); the simulation side is in [`evidence/2026-10-17_friction_model/`](evidence/2026-10-17_friction_model/README.md) and the stand-mark trial in [`evidence/2026-11-05_mark_hardware/`](evidence/2026-11-05_mark_hardware/README.md).
+On-robot trial with a plan written on 2026-10-18, two days before the walks, and published after them. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. Forward fraction (tape distance over commanded distance): incumbent policy A 0.677, retrain B (friction randomized around the measured values) 0.994, retrain C (broad friction randomization, 0 to 1.6 N m) 1.032. Policy C averaged about 1.24 m of the 1.20 m commanded. Full protocol, per-trial data and limits: [`evidence/2026-10-20_abc_hardware/`](evidence/2026-10-20_abc_hardware/README.md); the simulation side is in [`evidence/2026-10-17_friction_model/`](evidence/2026-10-17_friction_model/README.md) and the stand-mark trial in [`evidence/2026-11-05_mark_hardware/`](evidence/2026-11-05_mark_hardware/README.md).
 
 ## Demo video
 
-A 25-second cut: a policy trained on 8,192 simulated GO2s in Isaac Lab, then
-the same policy on the real robot, on a free floor: it holds the stand, walks
-forward and makes a partial turn. Getting up from lying flat and sitting down are
-scripted joint motions, not the learned policy, which was trained from near the
-standing pose. The turn panel shows the sim-to-real gap: in simulation the policy
-reaches 87% of a commanded turn, on the real robot 20% (17 of 86 degrees).
+A 25-second cut, published on 2026-10-09, before the A/B/C trial: a policy trained on
+8,192 simulated GO2s in Isaac Lab (policy A), then the same policy on the real robot.
+It holds the stand, makes a partial turn and walks forward. The retrained policies B
+and C are not in it.
+
+Three on-screen texts need correcting:
+
+- "The policy wakes up. It lifts the GO2 off the floor." Getting up from lying flat and
+  sitting down are scripted joint motions. The policy takes over once the robot stands.
+- "Gantry test". The walks were on a free floor, without a gantry or rope.
+- "87%" of a commanded turn in simulation. No file in this repository supports that
+  number. The MuJoCo replay without joint friction gives 66 of 86 degrees (76%); the
+  robot reached about 18 (20%).
 
 <p align="center">
   <a href="https://youtu.be/eCzeuW2WKgY">
