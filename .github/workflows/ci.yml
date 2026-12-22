@@ -54,6 +54,7 @@ jobs:
         rmw: [rmw_fastrtps_cpp, rmw_cyclonedds_cpp]
     container:
       image: ros:humble-ros-base
+      options: --shm-size=1g  # FastDDS; the killed nodes of these tests leave segments behind
     steps:
       - uses: actions/checkout@v5
       - name: Install dependencies
