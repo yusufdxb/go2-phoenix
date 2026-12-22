@@ -103,8 +103,9 @@ CONTENTION_CHECK_S = 0.2
 #: Targets in a row, none later than the watchdog, before the first one is followed. A policy
 #: node that stalls gets one or two old ones out when it wakes.
 STEADY_TARGETS = 5
-#: A bridge that has just started takes it that another writer was there first.
-NEWCOMER_S = 2.0
+#: A bridge that has just started takes it that another writer was there first. FastDDS took up to
+#: 2.6 s to show one.
+NEWCOMER_S = 5.0
 STATE_EVERY_S = 0.5
 #: How long after a freeze the bridge waits for a present posture before it holds the old one.
 WAKING_TICKS = 5

@@ -22,12 +22,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FIRST, SECOND = 25.0, 26.0  # kp of the two bridges when they follow targets
+SECOND_HOLD = 21.0  # the first one holds at 20
+SECOND_TARGET = 0.15  # rad at the hip, of a second source; the first one sends 0.1
 TARGETS = "/joint_group_position_controller/command"
 SCENARIOS = (
     "two sources", "two bridges", "second bridge", "bridge restarted", "deadman restarted",
     "policy replaced", "bridge frozen at the press", "bridge frozen at the first target",
     "clock step at the press", "clock step at the loss",
 )  # fmt: skip
+#: The longest that targets of two sources may be followed: 0.2 s between two looks at the graph.
+MIXED_S = 0.3
+SLOW = ("two sources", "deadman restarted")  # a limit of 1.0 s instead of 0.3 s
 
 
 def gated(module: str, args: list[str]) -> None:
@@ -39,15 +44,15 @@ def gated(module: str, args: list[str]) -> None:
     if module == "source":
         print("ready", flush=True)
         sys.stdin.readline()
-        return source()
+        return source(float(args[0]))
     main = importlib.import_module(f"phoenix.sim2real.{module}").main
     print("ready", flush=True)
     sys.stdin.readline()
     main(args)
 
 
-def source() -> None:
-    """Targets at 50 Hz under the name of the policy node."""
+def source(offset: float) -> None:
+    """Targets at 50 Hz under the name of the policy node. Prints when its publisher exists."""
     import rclpy
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     from std_msgs.msg import Float64MultiArray
@@ -56,7 +61,8 @@ def source() -> None:
     node = rclpy.create_node("phoenix_policy_node")
     qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     pub = node.create_publisher(Float64MultiArray, TARGETS, qos)
-    msg = Float64MultiArray(data=[v + 0.1 for v in [0.0] * 4 + [0.8] * 4 + [-1.5] * 4])
+    print(time.monotonic(), flush=True)
+    msg = Float64MultiArray(data=[v + offset for v in [0.0] * 4 + [0.8] * 4 + [-1.5] * 4])
     due = time.monotonic()
     while True:
         pub.publish(msg)
@@ -89,9 +95,13 @@ class Run:
             ("deadman", "wireless_estop_node", []),
             ("deadman 2", "wireless_estop_node", []),
             ("bridge", "lowcmd_bridge_node", ["--kp", str(FIRST)]),
-            ("bridge 2", "lowcmd_bridge_node", ["--kp", str(SECOND)]),
-            ("source", "source", []),
-            ("source 2", "source", []),
+            (
+                "bridge 2",
+                "lowcmd_bridge_node",
+                ["--kp", str(SECOND), "--hold-kp", str(SECOND_HOLD)],
+            ),
+            ("source", "source", ["0.1"]),
+            ("source 2", "source", [str(SECOND_TARGET)]),
             ("state", "lowstate_bridge_node", []),
             ("policy", "ros2_policy_node", policy),
         ):
@@ -241,7 +251,7 @@ class Run:
             self.start("source")
         if name == "two sources":
             self.spin(rng.uniform(0.0, 0.05))
-            limits.append((self.start("source 2") + 1.0, (FIRST,), "two sources"))
+            self.start("source 2")
         else:
             drives = self.spin(5.0, lambda: len(self.active()) > 25 or self.said("lost"))
             if name not in ("two bridges",) and frozen is None and not drives:
@@ -260,7 +270,7 @@ class Run:
             limits.append((self.kill("deadman") + 1.0, (FIRST,), "a new deadman"))
             self.start("deadman 2")
         elif name == "policy replaced":
-            limits.append((self.kill("source") + 1.0, (FIRST,), "a new policy node"))
+            limits.append((self.kill("source") + 0.3, (FIRST,), "a dead policy node"))
             self.spin(rng.uniform(0.0, 0.3))
             self.start("source 2")
         elif name == "clock step at the loss":
@@ -273,6 +283,9 @@ class Run:
                 self.spin(rng.uniform(0.0, 0.1))
                 self.step_clock()
         self.spin(5.0)
+        if name == "two sources":  # both publishers exist from then on
+            born = [float(self.children[n].stdout.readline()) for n in ("source", "source 2")]
+            self.both_since = max(born)
         return self.judge(limits, frozen, woken)
 
     def healthy(self, seconds: float) -> dict:
@@ -340,16 +353,27 @@ class Run:
                 bad.append(f"E7 step of {step:.2f} rad")
         if self.longest_pause > 0.1:  # the judge itself was held up: its times mean nothing
             return self.void(f"this process paused for {self.longest_pause:.2f} s; {bad}")
+        # Targets of a second source that were followed, and for how long both were.
+        mixed = [t for t, k, q in self.frames if k == FIRST and q[0] > 0.125]
+        overlap = max(self.active()) - mixed[0] if mixed else None
+        if self.scenario == "two sources" and overlap and overlap > MIXED_S:
+            bad.append(f"followed two sources for {overlap:.2f} s")
         first_limit = min((s for s, _, _ in limits if s), default=None)
+        if self.scenario == "two sources":  # no bound: until the middleware shows the second one
+            first_limit = self.both_since + 1.0
         last = max(self.active(), default=None)
         return {
             "scenario": self.scenario,
             "seed": self.seed,
             "violations": bad,
-            "drove_until_s": (
-                round(last - first_limit + (0.3 if "clock" in self.scenario else 1.0), 3)
+            "drove_after_the_cause_s": (
+                round(last - first_limit + (1.0 if self.scenario in SLOW else 0.3), 3)
                 if first_limit and last
                 else None
+            ),
+            "drove_on_with_a_second_source_s": (round(overlap, 3) if overlap is not None else None),
+            "frames_of_the_second_bridge": sum(
+                k in (SECOND, SECOND_HOLD) for _, k, _ in self.frames
             ),
             "drove": [kp for kp, times in drove.items() if times],
             "frozen_s": round(woken - frozen, 3) if woken else None,

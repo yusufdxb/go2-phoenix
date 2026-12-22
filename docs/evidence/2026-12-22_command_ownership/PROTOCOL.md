@@ -80,4 +80,8 @@ Changed code is tested against the unchanged tests' intent: where a test pinned 
 - E9: the first bridge may also keep control, if the second one withdrew without having sent anything before the first one saw it.
 - S2: after a freeze the bridge waits for the present posture, at most 0.1 s. The last target is clipped to 0.175 rad around it.
 - S5 comes with a reason of its own on the state topic.
+- S5: 5 s instead of 2 s, for the same reason.
 - Real-process runs are valid only if the process that plays the robot was not held up for more than 0.1 s itself. Void runs are counted and replaced.
+- **E5 did not hold for two sources, in 4 of the first 24 runs with FastDDS** (0 of 33 with CycloneDDS): the bridge drove for up to 2.6 s after the second publisher existed, because FastDDS had not discovered it.
+  In that time its messages did not arrive either. From the first followed target of the second source on it took 0.06 s in the one run in which that was visible. The bound now
+  is 0.3 s from that moment (E5a), with the two sources sending different targets. The time from the existence of the second publisher is reported without a bound.

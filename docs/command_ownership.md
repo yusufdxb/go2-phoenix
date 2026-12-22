@@ -63,7 +63,7 @@ Nothing was changed here.
 |---|---|---|
 | Button up, targets stop, deadman lost, freeze, second source of targets, `/lowstate` stale, Ctrl-C | last target for 1 s, ramp to the folded pose in 2 s, folded pose until the process ends | carries the robot, ends on the ground, both parts seen on the robot |
 | Another writer on `/lowcmd` while this bridge drives | the last target stays, no ramp until the other one has been gone for 1 s | Simulated against a second controller that holds a stand: hold takes 10 N m at most, the ramp 40 N m (the motors allow 23.7 at hip and thigh, 45.4 at the calf). Going silent leaves the robot to a writer that may not send anything |
-| Another writer, and this bridge is the newcomer: no targets followed yet, first frame less than 2 s ago | withdraw: nothing more is sent, the publisher goes away | the other one may be carrying the robot |
+| Another writer, and this bridge is the newcomer: no targets followed yet, first frame less than 5 s ago | withdraw: nothing more is sent, the publisher goes away | the other one may be carrying the robot |
 | Loss before any target was followed | the posture of the first frame, fixed, kp 20 | the bridge does not start a motion that nobody asked for |
 | Tilt over 60 degrees after a loss | measured posture, kp 5 kd 1 | a robot on its side must not fold its legs against the ground |
 | The bridge itself frozen or gone | **nothing can be sent** | the robot probably falls. Only its own remote is left |
