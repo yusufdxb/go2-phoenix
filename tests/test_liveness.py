@@ -12,10 +12,13 @@ from pathlib import Path
 
 import pytest
 
+from phoenix.sim2real import liveness
 from phoenix.sim2real.command_sequence import load_sequence
-from phoenix.sim2real.liveness import NodeLiveness
+from phoenix.sim2real.liveness import SETTLE_S, DeepQueue, NodeLiveness
 
-from .ros_fabric import NS, SEQUENCE, Stack
+from .ros_fabric import NS, SEQUENCE, Obj, Stack
+
+TICK = NS // 50
 
 SIM2REAL = Path(__file__).resolve().parents[1] / "src/phoenix/sim2real"
 SAFETY_NODES = {
@@ -50,25 +53,104 @@ def _target(stack):
 # --------------------------------------------------------------- the measure itself
 
 
+def _settled(fabric, limit_s=0.2) -> NodeLiveness:
+    live = NodeLiveness(limit_s)
+    for _ in range(30):
+        fabric.now_ns += TICK
+        live.tick()
+    assert live.usable()
+    return live
+
+
 def test_away_for_longer_than_the_limit_is_final(stack) -> None:
-    fabric, live = stack.fabric, NodeLiveness(0.2)
-    assert live.running() and live.arrival_ns() == fabric.now_ns  # before the first tick
-    assert live.tick()
-    ticked = fabric.now_ns
+    fabric = stack.fabric
+    live = _settled(fabric)
     fabric.now_ns += round(0.2 * NS)
-    assert live.running() and live.arrival_ns() == ticked  # as old as it can be
+    assert live.running()
     fabric.now_ns += 1
     assert not live.running() and live.away_s == pytest.approx(0.2)
-    assert not live.tick()
-    fabric.now_ns += NS // 100
-    assert not live.running() and not live.tick()
+    for _ in range(100):
+        fabric.now_ns += TICK
+        assert not live.tick() and not live.running() and not live.usable()
+
+
+def test_freeze_between_reading_the_clock_and_noting_the_tick(stack, monkeypatch) -> None:
+    """Frozen right after any one reading of the clock: noticed at the next check at the latest."""
+    fabric = stack.fabric
+    live = _settled(fabric)
+    fabric.now_ns += TICK
+
+    def read_then_freeze():
+        now = fabric.now_ns
+        fabric.now_ns += 2 * NS
+        return now
+
+    with monkeypatch.context() as m:
+        m.setattr(liveness, "time", Obj(monotonic_ns=read_then_freeze))
+        live.tick()
+    assert not live.running()
+
+
+@pytest.mark.parametrize("late_s", [0.05, 0.3, 5.0])
+def test_nothing_is_used_until_the_node_has_ticked_steadily(stack, late_s) -> None:
+    fabric, live = stack.fabric, NodeLiveness(0.2)
+    created = fabric.now_ns
+    assert not live.usable() and live.arrival_ns() == created
+    fabric.now_ns += round(late_s * NS)
+    assert live.tick() and not live.usable()  # a slow start is not an error
+    first = fabric.now_ns
+    while not live.usable():
+        fabric.now_ns += TICK
+        live.tick()
+    assert (fabric.now_ns - (created if late_s <= 0.2 else first)) / NS >= SETTLE_S - 0.05
+    assert fabric.now_ns - first <= (SETTLE_S + 0.05) * NS
+
+
+def test_a_message_is_as_old_as_it_can_be(stack) -> None:
+    fabric = stack.fabric
+    live = _settled(fabric)
+    before = fabric.now_ns  # the tick before the last: the message may have waited since then
+    fabric.now_ns += TICK
+    live.tick()
+    fabric.now_ns += TICK // 2
+    assert live.arrival_ns() == before
+
+
+@pytest.mark.parametrize("stall_s", [0.02, 0.1, 0.19])
+def test_a_backlog_never_looks_newer_than_it_is(stack, stall_s) -> None:
+    """One queued "held" per tick, with a stall below the limit before every tick."""
+    fabric = stack.fabric
+    live = _settled(fabric)
+    queue = DeepQueue(live)
+    for _ in range(3):
+        fabric.now_ns += TICK
+        live.tick()
+    died = fabric.now_ns  # ten messages wait from here on, and the source is gone
+    for _ in range(10):
+        fabric.now_ns += round(stall_s * NS)
+        assert live.tick()
+        assert queue.arrival_ns() <= died
+
+
+def test_a_running_deadman_stays_fresh(stack) -> None:
+    fabric = stack.fabric
+    live = _settled(fabric)
+    queue, worst = DeepQueue(live), 0
+    for i in range(500):
+        fabric.now_ns += TICK
+        live.tick()
+        if i % 5 == 0:  # 10 Hz
+            worst = max(worst, fabric.now_ns - queue.arrival_ns())
+    assert worst <= 3 * TICK
 
 
 @pytest.mark.parametrize("name", sorted(SAFETY_NODES))
 def test_no_node_stamps_a_message_with_the_time_of_its_callback(name) -> None:
     """Receipt for safety is NodeLiveness.arrival_ns(). ``_rx_ns`` is for the log only."""
     text = (SIM2REAL / name).read_text()
-    assert "NodeLiveness(" in text
+    assert "NodeLiveness(" in text and text.index("NodeLiveness(") < text.index(
+        "create_subscription("
+    )
     callbacks = re.findall(r"    def _on_\w+\(.*?(?=\n    def |\Z)", text, flags=re.S)
     assert callbacks
     for body in callbacks:
@@ -120,7 +202,34 @@ def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:
     ticked = stack.fabric.now_ns
     stack.fabric.now_ns += round(0.15 * NS)
     bridge._on_cmd(_target(stack))
-    assert not bridge._estop_latched and bridge._last_cmd_time_ns == ticked
+    assert not bridge._estop_latched and bridge._last_cmd_time_ns <= ticked
+
+
+def test_bridge_uses_the_shorter_of_its_two_timeouts(stack) -> None:
+    module = stack.modules["lowcmd_bridge_node"]
+    argv = ["--config", str(stack.config_path), "--watchdog-s", "0.4", "--estop-timeout-s", "0.15"]
+    bridge = module.LowCmdBridge(module._build_config(module._parse_args(argv)))
+    stack.fabric.run_for(1.0)
+    stack.fabric.now_ns += round(0.16 * NS)
+    assert not bridge._still_running()
+
+
+def test_bridge_latches_when_it_alone_loses_the_robot_state(stack) -> None:
+    subscribers = stack.fabric.subs["/lowstate"]
+    subscribers[:] = [s for s in subscribers if s[0] != "phoenix_lowcmd_bridge"]
+    stack.fabric.run_for(0.15)
+    assert not stack.bridge._estop_latched
+    stack.fabric.run_for(0.15)
+    assert stack.bridge._estop_latched and not stack.policy._estopped
+
+
+@pytest.mark.parametrize("name", ["wireless_estop_node", "deadman_joy_node"])
+def test_deadman_rate_is_one_the_listeners_can_follow(stack, name) -> None:
+    module = stack.modules[name]
+    assert module._parse_args(["--rate", "25"]).rate == 25.0
+    for rate in ("26", "0", "nan"):
+        with pytest.raises(SystemExit):
+            module._parse_args(["--rate", rate])
 
 
 # ------------------------------------------------------------------ other nodes
@@ -171,8 +280,8 @@ def test_deadman_says_stop_for_good(stack, name) -> None:
     said = []
     fabric.subs["/e"].append(("probe", lambda m: said.append(m.data)))
     fabric.every(50, lambda: fabric.publish(topic, stack.msg[kind]()), "remote")
-    fabric.run_for(1.0)
-    assert not any(said[-5:])
+    fabric.run_for(2.0)
+    assert all(said[:3]) and not any(said[-5:])
     fabric.now_ns += 2 * NS
     said.clear()
     fabric.publish(topic, stack.msg[kind]())  # queued, says "held", served first

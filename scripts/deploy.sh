@@ -61,4 +61,7 @@ Bring the deploy stack up on the Jetson (NOT from this script):
       3. Stop the bridge. The motors are then left with its last command.
       4. Bring up again in the order above. A restarted policy or deadman node always
          needs a restarted bridge: the bridge latches on any replaced publisher.
+    On a loaded computer the bridge may latch at the start although nothing is wrong
+    (1 of 19 starts in a test). That is safe: read its reason, then do all of the above
+    again. Do not restart the bridge alone.
 EOF

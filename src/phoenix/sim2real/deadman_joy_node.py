@@ -45,6 +45,10 @@ from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.safety import deadman_should_estop
 from phoenix.sim2real.steady_timer import SteadyTimer
 
+#: Half the tick rate of the listeners. Above it they cannot tell a new message from a backlog
+#: and latch, see liveness.DeepQueue.
+MAX_RATE_HZ = 25.0
+
 
 class DeadmanNode(Node):
     def __init__(
@@ -61,6 +65,7 @@ class DeadmanNode(Node):
         self._last_joy_time_ns: int | None = None
         self._button_held: bool = False
         self._reported = False
+        self._liveness = NodeLiveness(joy_timeout_s)
 
         qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -74,7 +79,6 @@ class DeadmanNode(Node):
         self._sub = self.create_subscription(Joy, "/joy", self._on_joy, newest)
         self._pub = self.create_publisher(Bool, estop_topic, qos)
         # Ticks faster than it publishes, so that a message is never taken for much older.
-        self._liveness = NodeLiveness(joy_timeout_s)
         self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
@@ -84,6 +88,8 @@ class DeadmanNode(Node):
         )
 
     def _on_joy(self, msg: Joy) -> None:
+        if not self._liveness.usable():
+            return
         self._last_joy_time_ns = self._liveness.arrival_ns()
         if self._button_index < len(msg.buttons):
             self._button_held = bool(msg.buttons[self._button_index])
@@ -103,7 +109,7 @@ class DeadmanNode(Node):
         msg = Bool()
         # After a freeze the button is unknown, also when its queued messages say "held". This
         # is final: whoever listens has latched, or must.
-        msg.data = bool(estopped) or not self._liveness.running()
+        msg.data = bool(estopped) or not self._liveness.usable()
         if self._liveness.away_s is not None and not self._reported:
             self._reported = True
             self.get_logger().error(
@@ -137,7 +143,10 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         default="/phoenix/estop",
         help="std_msgs/Bool topic to publish (default /phoenix/estop)",
     )
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if not 0 < args.rate <= MAX_RATE_HZ:
+        p.error(f"--rate must be above 0 and at most {MAX_RATE_HZ:g} Hz")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:

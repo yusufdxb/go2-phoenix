@@ -84,6 +84,8 @@ def test_failure_ends_in_hold(stack, fault, offset) -> None:
     scenario, limit = FAULTS[fault]
     seen = stack(offset=offset, **scenario)
     assert_active_before(seen)
+    driven = max((t for t, (kp, _) in seen["lowcmd"] if kp == ACTIVE), default=AT) - AT
+    print(f"driven on after {fault}: {driven:.2f} s")
     assert commands(seen, AT + limit) == {HOLD}
 
 

@@ -25,6 +25,7 @@ if ! command -v ros2 >/dev/null 2>&1; then
 fi
 
 TOPIC="${PHOENIX_ESTOP_TOPIC:-/phoenix/estop}"
+# At most 25: above half the tick rate of the listeners they latch (sim2real/liveness.py).
 RATE_HZ="${PHOENIX_ESTOP_RATE:-10}"
 
 echo "[estop] publishing false on ${TOPIC} at ${RATE_HZ} Hz (Ctrl-C to stop)"
