@@ -16,9 +16,8 @@ Sim-to-real locomotion for the Unitree GO2: train a walking policy in simulation
 Preregistered on-robot trial. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. A second retrain with broad friction randomization averaged 1.24 m.
 
 <p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="700">
-  </a>
+  <img src="docs/images/first_walk_still.jpg" alt="The GO2 walking on a lab floor without a rope" width="490">
+  <br><em>The original policy's first steps, before the trial. Video being recut.</em>
 </p>
 
 ## What it does

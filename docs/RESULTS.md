@@ -48,8 +48,4 @@ scripted joint motions, not the learned policy, which was trained from near the
 standing pose. The turn panel shows the sim-to-real gap: in simulation the policy
 reaches 87% of a commanded turn, on the real robot 20% (17 of 86 degrees).
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="640">
-  </a>
-</p>
+*Video being recut.*
