@@ -17,7 +17,7 @@ Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balance
 
 **Not shown:** that friction is what made the difference. B and C had 1,000 more training iterations than A, and the control arm, the same fine-tuning without friction, was not run. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
-<a href="https://youtu.be/eCzeuW2WKgY"><img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxres3.jpg" alt="Video still: the GO2 walking on a lab floor without a rope, operator seated behind it" width="560"></a>
+<a href="https://youtu.be/eCzeuW2WKgY"><img src="docs/images/first_walk_still.jpg" alt="Video still: the GO2 walking on a lab floor without a rope" width="490"></a>
 
 *Video, 25 s: the original policy's first steps on a free floor, filmed before the trial. The retrained policies are not in it. Getting up and sitting down are scripted motions, although the on-screen text credits the policy.*
 
