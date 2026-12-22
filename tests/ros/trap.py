@@ -4,6 +4,7 @@
 queues, but the executor has not run yet.
 ``trap.py tick MODULE ARGS``: on SIGUSR1, the process is frozen inside ``NodeLiveness.tick``, right after the clock has
 been read once.
+``trap.py begin MODULE ARGS``: on SIGUSR1, at the start of a tick, before it is noted.
 ``trap.py compute MODULE ARGS``: on SIGUSR1, while the bridge or the policy node prepares its next
 message, before the last check.
 ``trap.py send MODULE ARGS``: on SIGUSR1, between that check and the call that sends the message. No
@@ -39,12 +40,15 @@ def before_the_first_tick() -> None:
     rclpy.spin = late_spin
 
 
-def inside_a_tick() -> None:
+def inside_a_tick(before: bool = False) -> None:
     state = {"armed": False, "ticking": False}
     signal.signal(signal.SIGUSR1, lambda *_: state.update(armed=True))
     tick = liveness.NodeLiveness.tick
 
     def watched_tick(self):
+        if before and state["armed"]:
+            state["armed"] = False
+            freeze()
         state["ticking"] = True
         try:
             return tick(self)
@@ -99,5 +103,9 @@ if __name__ == "__main__":
     if where in ("compute", "send"):
         on_signal(name, where)
     else:
-        {"start": before_the_first_tick, "tick": inside_a_tick}[where]()
+        {
+            "start": before_the_first_tick,
+            "tick": inside_a_tick,
+            "begin": lambda: inside_a_tick(before=True),
+        }[where]()
     sys.exit(importlib.import_module(f"phoenix.sim2real.{name}").main(args))

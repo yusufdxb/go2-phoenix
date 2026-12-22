@@ -1,5 +1,7 @@
 """Measures what leaves a node right after a freeze, and when that was decided.
 
+A message is decided when its last check begins. If that was after waking, the check has a hole.
+
     freeze_window.py bridge|policy random N [ARGS]      SIGSTOP at a random phase, N times
     freeze_window.py bridge|policy aimed N [ARGS]       SIGSTOP when the next message is due
     freeze_window.py bridge|policy POINT N [ARGS]       the node freezes itself at POINT
@@ -48,9 +50,10 @@ def node(which: str, point: str, args: list[str]) -> None:
         last = caller in ("_publish", "_control_step") and state["in_tick"]
         if last:
             freeze_at("before_check")
+        begun = time.monotonic_ns()  # a freeze after the clock was read counts as after the check
         ok = running(self)
         if ok:
-            state["checked"] = time.monotonic_ns()
+            state["checked"] = begun
         return ok
 
     init = cls.__init__
@@ -197,12 +200,26 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
         log.close()
         os.unlink(log.name)
 
+    odd: list = []
     stale, lags, where, late_decisions, most, changed = 0, [], {}, 0, 0, 0
     for froze, woke, last, after in freezes:
         drove = [(t, v) for t, v in after if driving(v)]
         most = max(most, len(drove))
         # A decision after waking that still drives would be a hole in the check itself.
         late_decisions += sum(1 for c, _, _, active in times if active and woke < c < woke + 1e8)
+        decided = [t for t in times if t[3] and woke < t[0] < woke + 1e8]
+        if decided or (drove and drove[0][1] != last[1]):
+            odd.append(
+                {
+                    "before": last[1],
+                    "after": [[round((t - woke) / 1e6, 2), v] for t, v in after[:4]],
+                    "node_ms": [
+                        [round((x - woke) / 1e6, 2) for x in t[:3]]
+                        for t in times
+                        if froze - 5e7 < t[0] < woke + 1e8
+                    ],
+                }
+            )
         if not drove:
             continue
         stale += 1
@@ -235,6 +252,7 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
         "decided_after_waking": late_decisions,
         "differs_from_the_last_command": changed,
         "where": where,
+        "odd": odd,
         "ms_after_waking_max": round(max(lags), 2) if lags else None,
         "check_to_publish_ms_median_max": _spread(spans),
         "publish_ms_median_max": _spread(sends),

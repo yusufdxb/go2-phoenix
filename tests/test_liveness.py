@@ -269,6 +269,37 @@ def test_one_target_after_a_gap_is_not_followed(stack) -> None:
     assert max(d for _, d in stack.lowcmd[start:]) > 0.05  # a flow of them is
 
 
+@pytest.mark.parametrize("who", ["phoenix_policy_node", "phoenix_lowcmd_bridge"])
+def test_control_returns_by_itself_after_a_stall_below_the_limit(
+    monkeypatch, tmp_path, who
+) -> None:
+    """Hold for old targets is not latched. When targets flow again the bridge follows them at once,
+    from hold and without a stand-up. Documented in docs/DEVELOPMENT.md; a change of this has to be
+    a decision."""
+    held, latched = 0, 0
+    for phase in range(0, 20, 2):
+        (tmp_path / str(phase)).mkdir()
+        with monkeypatch.context() as m:
+            stack = Stack(m, tmp_path / str(phase))
+            fabric, gains = stack.fabric, []
+            fabric.subs["/lowcmd"].append(
+                ("probe", lambda msg, g=gains: g.append(msg.motor_cmd[0].kp))
+            )
+            fabric.run_for(2.0 + phase / 1000)
+            assert gains[-1] == 25.0
+            gains.clear()
+            fabric.paused.add(who)
+            fabric.run_for(0.16)
+            fabric.paused.clear()
+            fabric.run_for(1.0)
+            latched += stack.bridge._estop_latched
+            held += 20.0 in gains
+            assert set(gains) <= {20.0, 25.0}  # never another gain: there is no stand-up
+            assert gains[-1] == (20.0 if stack.bridge._estop_latched else 25.0)
+    print(who, "held:", held, "latched:", latched, "of 10")
+    assert latched < 10
+
+
 def test_bridge_uses_the_shorter_of_its_two_timeouts(stack) -> None:
     module = stack.modules["lowcmd_bridge_node"]
     argv = ["--config", str(stack.config_path), "--watchdog-s", "0.4", "--estop-timeout-s", "0.15"]

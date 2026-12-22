@@ -385,8 +385,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         )
 
     def _control_step(self):
-        self._still_running()
         self._liveness.tick()
+        self._still_running()
         if problem := self._liveness.why_not_settled():
             logger.warning(problem)
         now_ns = time.monotonic_ns()
@@ -658,6 +658,9 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         return per_step_clip_array(target, q, MAX_DELTA_PER_STEP_RAD).astype(np.float32, copy=False)
 
     def _publish_default_pose(self) -> None:
+        # A node that wakes finds its sensors stale and aborts. That must not send a target.
+        if not self._still_running():
+            return
         msg = self._float_msg()
         msg.data = self.default_q.astype(np.float64).tolist()
         self.cmd_pub.publish(msg)

@@ -47,7 +47,9 @@ def timeline(seen, name):
     return steps
 
 
-#: The old message is the first thing out. Measured: at most 4.3 ms after waking.
+#: The old message is the first thing out, but the process has to be scheduled first. Measured: up to
+#: 5.4 ms after waking (freeze_window.py), and up to 3.2 ms elsewhere. Half a tick leaves room for a
+#: slower computer and still ends before the next regular message.
 OLD_MESSAGE_S = 0.010
 
 
@@ -298,7 +300,7 @@ def test_a_bridge_frozen_around_its_last_check(run, policy, point, old) -> None:
     assert {tuple(v) for v in after_waking(seen, "lowcmd")} == {HOLD}
 
 
-@pytest.mark.parametrize(("point", "old"), [("compute", 0), ("send", 1)])
+@pytest.mark.parametrize(("point", "old"), [("begin", 0), ("compute", 0), ("send", 1)])
 def test_a_policy_node_frozen_around_its_last_check(run, policy, point, old) -> None:
     seen = run(
         {"policy": ["trap.py", point, "ros2_policy_node", *policy]},

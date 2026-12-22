@@ -250,8 +250,8 @@ class LowCmdBridge(Node):
     # --- tick ---------------------------------------------------------------
 
     def _tick(self) -> None:
-        self._still_running()
         self._liveness.tick()
+        self._still_running()
         if problem := self._liveness.why_not_settled():
             self.get_logger().warn(problem)
         if self._last_measured_unitree is None:
