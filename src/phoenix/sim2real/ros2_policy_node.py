@@ -19,6 +19,8 @@ Safety:
 * Per-step joint slew-rate clip, shared with the bridge via
   ``per_step_clip_array`` in ``phoenix.sim2real.safety``. NOTE: per-joint
   position / velocity / torque limit clipping is not implemented here.
+* ``/cmd_vel`` is clipped to ``safety.max_command`` and counts for
+  ``safety.cmd_vel_timeout_s``; after that the policy is fed a zero command.
 * Attitude abort (pitch/roll) and NaN-in-joint-state abort; same latch path
   as an external estop — node stops publishing policy actions and holds
   the default stand pose.
@@ -28,6 +30,7 @@ Optional telemetry:
 * ``--log-parquet PATH`` — write every control step to a parquet that
   matches :class:`phoenix.real_world.TrajectoryLogger`'s schema, so the
   file is directly consumable by the Phoenix replay/fine-tune pipeline.
+  ``PATH`` with the suffix ``.run.json`` identifies the run (boot, policy, config).
 """
 
 from __future__ import annotations
@@ -42,6 +45,7 @@ import numpy as np
 import yaml
 
 from phoenix.real_world.failure_detector import FailureThresholds
+from phoenix.real_world.run_identity import policy_run_identity
 from phoenix.real_world.trajectory_logger import TrajectoryLogger, TrajectoryStep
 
 from .mode_switch import ModeSwitchCfg, State, initial_state
@@ -49,9 +53,12 @@ from .mode_switch import step as mode_step
 from .observation import JointOrder, ObservationBuilder
 from .safety import (
     MAX_DELTA_PER_STEP_RAD,
+    bounded_velocity_command,
+    fed_velocity_command,
     is_ready_to_command_motion,
     per_step_clip_array,
     startup_state,
+    velocity_command_limits,
 )
 
 logger = logging.getLogger("phoenix.sim2real.ros2_policy_node")
@@ -91,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - requires R
         onnx_path = Path(cfg_onnx)
 
     rclpy.init()
-    node = _PhoenixPolicyNode(cfg, onnx_path, log_parquet=args.log_parquet)
+    node = _PhoenixPolicyNode(cfg, onnx_path, log_parquet=args.log_parquet, config_path=args.config)
     try:
         rclpy.spin(node.node)
     except KeyboardInterrupt:
@@ -107,7 +114,13 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
     """Minimal ROS 2 node wrapper. All rclpy imports are done here so the
     enclosing package can still be imported in CI."""
 
-    def __init__(self, cfg: dict, onnx_path: Path, log_parquet: Path | None = None):
+    def __init__(
+        self,
+        cfg: dict,
+        onnx_path: Path,
+        log_parquet: Path | None = None,
+        config_path: Path | None = None,
+    ):
         import onnxruntime as ort
         from geometry_msgs.msg import Twist
         from rclpy.node import Node
@@ -134,6 +147,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         safety_cfg = cfg.get("safety", {})
         self.estop_timeout_s = float(safety_cfg.get("estop_timeout_s", 0.5))
         self.sensor_timeout_s = float(safety_cfg.get("sensor_timeout_s", 0.2))
+        # A command from a publisher that has died must not keep the robot walking.
+        self.max_command, self.cmd_vel_timeout_s = velocity_command_limits(safety_cfg)
         # New contract: gate startup on per-topic first-message receipt
         # rather than wallclock grace. DDS discovery regularly takes >3s
         # on the Jetson; the old wallclock gate (startup_grace_s) raced
@@ -225,7 +240,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
         self._latest_imu = None
         self._latest_joint_state = None
-        self._velocity_command = np.zeros(3, dtype=np.float32)
+        self._velocity_command = np.zeros(3, dtype=np.float32)  # as received, bounded
+        self._cmd_vel_ns: int | None = None
+        self._fed_command = np.zeros(3, dtype=np.float32)  # what the policy sees this tick
+        self._command_stale = True
         self._last_action = np.zeros(len(self.joint_order), dtype=np.float32)
         self._estopped = False
         self._abort_reason: str | None = None
@@ -241,7 +259,13 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
         self._logger: TrajectoryLogger | None = None
         if log_parquet is not None:
-            self._logger = TrajectoryLogger(log_parquet)
+            identity = policy_run_identity(
+                cfg=cfg,
+                config_path=config_path,
+                onnx_path=onnx_path,
+                started_mono_ns=self._started_ns,
+            )
+            self._logger = TrajectoryLogger(log_parquet, identity=identity)
 
         self.node = Node("phoenix_policy_node")
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -268,9 +292,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self._seen_joint_state = True
 
     def _on_cmd_vel(self, msg):
-        self._velocity_command = np.asarray(
-            [msg.linear.x, msg.linear.y, msg.angular.z], dtype=np.float32
+        self._velocity_command = bounded_velocity_command(
+            [msg.linear.x, msg.linear.y, msg.angular.z], self.max_command
         )
+        self._cmd_vel_ns = time.monotonic_ns()
 
     def _on_estop(self, msg):
         self._latest_estop_ns = time.monotonic_ns()
@@ -289,7 +314,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         # footerless parquet.
         if self._logger is not None:
             try:
-                self._logger.close()
+                self._logger.close(reason)
             finally:
                 self._logger = None
 
@@ -384,6 +409,15 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             dtype=np.float32,
         )
         base_lin_vel = np.zeros(3, dtype=np.float32)
+        self._fed_command, stale = fed_velocity_command(
+            stored=self._velocity_command,
+            last_msg_received_ns=self._cmd_vel_ns,
+            now_ns=now_ns,
+            timeout_s=self.cmd_vel_timeout_s,
+        )
+        if stale and not self._command_stale:
+            logger.warning("/cmd_vel lost: feeding the policy a zero command")
+        self._command_stale = stale
 
         if self.mode_switch_enabled:
             target, action = self._compute_mode_switch_target(
@@ -398,7 +432,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
                 base_lin_vel=base_lin_vel,
                 base_ang_vel=base_ang_vel,
                 projected_gravity=pg,
-                velocity_command=self._velocity_command,
+                velocity_command=self._fed_command,
                 joint_pos=q,
                 joint_vel=qd,
                 last_action=self._last_action,
@@ -428,28 +462,33 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
                 action=action,
                 quat_xyzw=(ori.x, ori.y, ori.z, ori.w),
                 ang_vel=base_ang_vel,
+                now_ns=now_ns,
             )
         self._step_idx += 1
 
-    def _log_step(self, *, q, qd, action, quat_xyzw, ang_vel) -> None:
+    def _log_step(self, *, q, qd, action, quat_xyzw, ang_vel, now_ns) -> None:
         # base_pos and contact_forces aren't observable on stock GO2 without
         # odometry / foot sensors — emit zeros so the parquet schema matches
         # what the replay pipeline expects.
         self._logger.append(
             TrajectoryStep(
                 step=self._step_idx,
-                timestamp_s=time.monotonic() - self._started_at,
+                timestamp_s=(now_ns - self._started_ns) / 1e9,
                 base_pos=np.zeros(3, dtype=np.float32),
                 base_quat=np.asarray(quat_xyzw, dtype=np.float32),
                 base_lin_vel_body=np.zeros(3, dtype=np.float32),
                 base_ang_vel_body=ang_vel.astype(np.float32),
                 joint_pos=q.astype(np.float32),
                 joint_vel=qd.astype(np.float32),
-                command_vel=self._velocity_command.astype(np.float32),
+                command_vel=self._fed_command.astype(np.float32),
                 action=action.astype(np.float32),
                 contact_forces=np.zeros(4, dtype=np.float32),
                 failure_flag=False,
                 failure_mode=None,
+                t_mono_ns=now_ns,
+                imu_rx_ns=self._latest_imu_ns,
+                joint_rx_ns=self._latest_joint_state_ns,
+                command_stale=self._command_stale,
             )
         )
 
@@ -479,7 +518,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             base_lin_vel=base_lin_vel,
             base_ang_vel=base_ang_vel,
             projected_gravity=pg,
-            velocity_command=self._velocity_command,
+            velocity_command=self._fed_command,
             joint_pos=q,
             joint_vel=qd,
             last_action=self._last_action_stand,
@@ -488,7 +527,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             base_lin_vel=base_lin_vel,
             base_ang_vel=base_ang_vel,
             projected_gravity=pg,
-            velocity_command=self._velocity_command,
+            velocity_command=self._fed_command,
             joint_pos=q,
             joint_vel=qd,
             last_action=self._last_action_walk,
@@ -508,7 +547,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
         prev_state = self.mode_state
         new_state, new_ticks, alpha = mode_step(
-            prev_state, self.mode_ticks, self._velocity_command, self.mode_cfg
+            prev_state, self.mode_ticks, self._fed_command, self.mode_cfg
         )
 
         if prev_state is State.STAND:
@@ -570,7 +609,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             except Exception as exc:  # noqa: BLE001 - best-effort safe pose
                 logger.warning("shutdown: default-pose publish failed: %s", exc)
         if self._logger is not None:
-            self._logger.close()
+            self._logger.close("shutdown")
             self._logger = None
         if self._abort_reason:
             logger.warning("Shutdown after abort: %s", self._abort_reason)

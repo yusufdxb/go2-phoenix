@@ -109,6 +109,49 @@ def per_step_clip_array(target, current, max_delta: float = MAX_DELTA_PER_STEP_R
     return np.clip(target_arr, current_arr - max_delta, current_arr + max_delta)
 
 
+#: Per-axis cap on /cmd_vel (vx, vy, yaw rate) when ``safety.max_command`` is not set.
+DEFAULT_MAX_COMMAND: tuple[float, float, float] = (0.5, 0.3, 0.8)
+#: Age at which the last /cmd_vel no longer counts when ``safety.cmd_vel_timeout_s`` is not set.
+DEFAULT_CMD_VEL_TIMEOUT_S: float = 0.5
+
+
+def velocity_command_limits(safety_cfg) -> tuple[tuple[float, float, float], float]:
+    """Read and check ``max_command`` and ``cmd_vel_timeout_s`` from the safety config."""
+    import math
+
+    cap = tuple(float(v) for v in safety_cfg.get("max_command", DEFAULT_MAX_COMMAND))
+    timeout_s = float(safety_cfg.get("cmd_vel_timeout_s", DEFAULT_CMD_VEL_TIMEOUT_S))
+    if len(cap) != 3 or not all(math.isfinite(v) and v >= 0 for v in cap):
+        raise ValueError(f"safety.max_command must be 3 finite numbers >= 0, got {cap}")
+    if not (math.isfinite(timeout_s) and timeout_s > 0):
+        raise ValueError(f"safety.cmd_vel_timeout_s must be finite and > 0, got {timeout_s}")
+    return cap, timeout_s
+
+
+def bounded_velocity_command(received, max_command):
+    """Clip a received command to the cap; a non-finite command becomes zero."""
+    import numpy as np
+
+    arr = np.asarray(received, dtype=np.float64)
+    if arr.shape != (3,) or not np.all(np.isfinite(arr)):
+        return np.zeros(3, dtype=np.float32)
+    cap = np.asarray(max_command, dtype=np.float64)
+    return np.clip(arr, -cap, cap).astype(np.float32)
+
+
+def fed_velocity_command(
+    *, stored, last_msg_received_ns: int | None, now_ns: int, timeout_s: float
+):
+    """(command to feed the policy, stale). A lost command stream means stand, not keep going."""
+    import numpy as np
+
+    if sensor_is_stale(
+        last_msg_received_ns=last_msg_received_ns, now_ns=now_ns, timeout_s=timeout_s
+    ):
+        return np.zeros(3, dtype=np.float32), True
+    return stored, False
+
+
 def is_ready_to_command_motion(
     *,
     now_ns: int,
@@ -220,4 +263,9 @@ __all__ = [
     "per_step_clip_array",
     "MAX_DELTA_PER_STEP_RAD",
     "startup_state",
+    "DEFAULT_MAX_COMMAND",
+    "DEFAULT_CMD_VEL_TIMEOUT_S",
+    "velocity_command_limits",
+    "bounded_velocity_command",
+    "fed_velocity_command",
 ]
