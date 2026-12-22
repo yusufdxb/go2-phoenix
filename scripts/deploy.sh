@@ -45,6 +45,11 @@ ONNX exported and bench-passed: ${CKPT%.*}.onnx
 
 Bring the deploy stack up on the Jetson (NOT from this script):
   * No-motors dry run:  ./scripts/dryrun_pipeline.sh
+  * Before EVERY live start of the motor bridge, not only after a latch: no other
+    controller active, robot supported or lying, one person on the robot's own remote.
+    The bridge sends hold at kp 20 about 1.3 s after its start even without a deadman,
+    and at once if the deadman says stop. Until then nothing commands the motors if the
+    previous controller has let go.
   * Live bringup, in this order:
       1. real deadman:  python3 -m phoenix.sim2real.deadman_joy_node
          (or wireless_estop_node). scripts/estop_publisher.sh is a bare

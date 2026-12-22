@@ -72,10 +72,15 @@ class LowStateBridge(Node):
         )
         self._liveness = NodeLiveness(MAX_AWAY_S)
         self._reported = False
-        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
+        self._alive_timer = SteadyTimer(self, 0.02, self._note_tick)
         self._sub = self.create_subscription(LowState, "/lowstate", self._on_state, newest)
 
         self.get_logger().info("lowstate bridge up: /lowstate → /joint_states + /imu/data")
+
+    def _note_tick(self) -> None:
+        self._liveness.tick()
+        if problem := self._liveness.why_not_settled():
+            self.get_logger().warn(problem)
 
     def _on_state(self, msg: LowState) -> None:
         if not self._liveness.usable():

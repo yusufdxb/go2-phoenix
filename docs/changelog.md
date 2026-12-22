@@ -2,6 +2,13 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-22: start of the bridge documented, one log line
+
+- A node that cannot settle, because the computer keeps stalling it, says so in its log. Before, it ignored every message in silence.
+- [Before every start of the motor bridge](DEVELOPMENT.md#before-every-start-of-the-motor-bridge): no other controller active, robot supported.
+- Corrected: the policy node is not silent while it waits at the start, it sends the default pose; the 0.66 s after a lost remote ran until
+  the deadman's "stop", not until hold; a pause of the bridge of 0.165 s can already latch it.
+
 ## 2026-12-22: remaining gaps in the age of messages
 
 Each of the first two let the bridge follow dead sources at kp 25 for 0.2 s, measured in real processes under both RMWs.

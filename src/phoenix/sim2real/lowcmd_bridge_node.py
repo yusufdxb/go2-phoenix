@@ -10,9 +10,15 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Dry-run by default.** Without ``--live``, publishes to ``/lowcmd_dry``
   only. No motors move. ``--live`` must be passed explicitly per run; there
   is no config toggle and no env var.
+* **Before every start: no other controller active, robot supported.** Not only after a
+  latch. The bridge takes the motors by itself: without a deadman it sends hold at
+  ``hold_kp`` about 1.3 s after its start, and a "stop" from the deadman makes it send hold
+  at once. If the previous controller has already let go, nothing commands the motors until
+  then. If it has not, two controllers command them.
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
-  silent. If LowState stops for longer than ``watchdog_s``, it latches hold: targets
-  must not be clipped around an old posture.
+  silent. If LowState is older than ``watchdog_s``, it latches hold: targets must not be
+  clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
+  pause of about 0.16 s can be enough, also of the bridge itself with every source alive.
 * **Starts slowly on purpose.** For the first 0.5 s it takes no target and no "held" and
   sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
@@ -53,7 +59,7 @@ Usage on the Jetson::
     # Verify /lowcmd_dry is publishing with sane values, joints permuted
     # correctly vs a known Phoenix command, and CRC is non-zero.
     #
-    # Once that passes, go live:
+    # Once that passes, go live. No other controller active, robot supported:
     python3 -m phoenix.sim2real.lowcmd_bridge_node --live
 """
 
@@ -239,6 +245,8 @@ class LowCmdBridge(Node):
     def _tick(self) -> None:
         self._still_running()
         self._liveness.tick()
+        if problem := self._liveness.why_not_settled():
+            self.get_logger().warn(problem)
         if self._last_measured_unitree is None:
             # Haven't observed any LowState yet — stay silent.
             return

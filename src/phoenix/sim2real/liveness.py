@@ -18,6 +18,8 @@ from __future__ import annotations
 import time
 
 SETTLE_S = 0.5
+#: How long after its first tick a node may take to settle before it says why, and how often then.
+REPORT_S = 3.0
 
 
 class NodeLiveness:
@@ -32,6 +34,10 @@ class NodeLiveness:
         self._ticks = (now, now)  # the last two, the older one first
         self._steady_since_ns = now
         self._deep: list[DeepQueue] = []
+        self._first_tick_ns: int | None = None
+        self._next_report_ns = 0
+        self._pauses = 0
+        self._longest_pause_ns = 0
         #: When the node had settled after its start, or None.
         self.settled_ns: int | None = None
         #: How long the node was away, in seconds. Never cleared.
@@ -42,6 +48,8 @@ class NodeLiveness:
         if self.away_s is not None or away_ns <= self._limit_ns:
             return
         if self.settled_ns is None:
+            self._pauses += 1
+            self._longest_pause_ns = max(self._longest_pause_ns, away_ns)
             self._steady_since_ns = now_ns  # a slow start: nothing was trusted yet, begin again
         else:
             self.away_s = away_ns / 1e9
@@ -58,6 +66,9 @@ class NodeLiveness:
     def tick(self) -> bool:
         # One reading for the check and the note: a freeze in between shows at the next check.
         now = time.monotonic_ns()
+        if self._first_tick_ns is None:
+            self._first_tick_ns = now
+            self._next_report_ns = now + int(REPORT_S * 1e9)
         self._check(now)
         for queue in self._deep:
             queue.advance(self._ticks[0])
@@ -65,6 +76,20 @@ class NodeLiveness:
         if self.settled_ns is None and now - self._steady_since_ns >= self._settle_ns:
             self.settled_ns = now
         return self.away_s is None
+
+    def why_not_settled(self) -> str | None:
+        """Every ``REPORT_S`` a text for the log while the node cannot settle, else None. Call it
+        after :meth:`tick`. It changes nothing about what the node does."""
+        now = self._ticks[1]
+        if self.settled_ns is not None or self._first_tick_ns is None or now < self._next_report_ns:
+            return None
+        self._next_report_ns = now + int(REPORT_S * 1e9)
+        return (
+            f"not settled {(now - self._first_tick_ns) / 1e9:.1f} s after the first tick, and "
+            f"taking no message until it has run for {self._settle_ns / 1e9:.1f} s without a pause: "
+            f"{self._pauses} pauses longer than {self._limit_ns / 1e9:.2f} s so far, the longest "
+            f"{self._longest_pause_ns / 1e9:.2f} s. Is the computer overloaded?"
+        )
 
     def arrival_ns(self) -> int:
         """Earliest time at which a message whose callback runs now can have arrived, for a

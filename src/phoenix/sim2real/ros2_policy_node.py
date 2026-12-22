@@ -386,6 +386,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
     def _control_step(self):
         self._still_running()
         self._liveness.tick()
+        if problem := self._liveness.why_not_settled():
+            logger.warning(problem)
         now_ns = time.monotonic_ns()
         elapsed_s = time.monotonic() - self._started_at
 

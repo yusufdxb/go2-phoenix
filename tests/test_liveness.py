@@ -106,6 +106,55 @@ def test_nothing_is_used_until_the_node_has_ticked_steadily(stack, late_s) -> No
     assert fabric.now_ns - first <= (SETTLE_S + 0.05) * NS
 
 
+def test_a_node_that_cannot_settle_says_why(stack) -> None:
+    fabric, live = stack.fabric, NodeLiveness(0.2)
+    start, said = fabric.now_ns + round(0.25 * NS), []
+    for _ in range(40):  # 10 s of ticks 0.25 s apart: never settled
+        fabric.now_ns += round(0.25 * NS)
+        live.tick()
+        if text := live.why_not_settled():
+            said.append(((fabric.now_ns - start) / NS, text))
+    assert live.settled_ns is None and not live.usable() and live.running()
+    assert [t for t, _ in said] == [3.0, 6.0, 9.0]
+    assert "13 pauses longer than 0.20 s so far, the longest 0.25 s" in said[0][1]
+
+
+def test_a_normal_or_slow_start_says_nothing(stack) -> None:
+    fabric, live = stack.fabric, NodeLiveness(0.2)
+    fabric.now_ns += 8 * NS
+    for _ in range(500):
+        fabric.now_ns += TICK
+        live.tick()
+        assert live.why_not_settled() is None
+    assert live.usable()
+
+
+@pytest.mark.parametrize("name", ["bridge", "policy", "deadman", "remote", "state"])
+def test_every_node_logs_why_it_does_not_settle(monkeypatch, tmp_path, name, caplog) -> None:
+    stack = Stack(monkeypatch, tmp_path)
+    modules, said = stack.modules, []
+    node, tick = {
+        "bridge": lambda: (stack.bridge, stack.bridge._tick),
+        "policy": lambda: (stack.policy, stack.policy._control_step),
+        "deadman": lambda: _with(modules["deadman_joy_node"].DeadmanNode(4, 0.2, 10.0, "/e")),
+        "remote": lambda: _with(
+            modules["wireless_estop_node"].WirelessEstopNode(2, 0.2, 10.0, "/e")
+        ),
+        "state": lambda: _with(stack.lowstate_bridge),
+    }[name]()
+    quiet = lambda *_: None  # noqa: E731
+    node.get_logger = lambda: Obj(info=quiet, error=quiet, warn=said.append)
+    for _ in range(16):
+        stack.fabric.now_ns += round(0.25 * NS)
+        tick()
+    said += [r.getMessage() for r in caplog.records]
+    assert sum("pauses longer than 0.20 s" in text for text in said) == 1
+
+
+def _with(node):
+    return node, node._note_tick
+
+
 def test_a_message_is_as_old_as_it_can_be(stack) -> None:
     fabric = stack.fabric
     live = _settled(fabric)

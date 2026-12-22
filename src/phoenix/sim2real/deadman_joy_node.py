@@ -79,13 +79,18 @@ class DeadmanNode(Node):
         self._sub = self.create_subscription(Joy, "/joy", self._on_joy, newest)
         self._pub = self.create_publisher(Bool, estop_topic, qos)
         # Ticks faster than it publishes, so that a message is never taken for much older.
-        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
+        self._alive_timer = SteadyTimer(self, 0.02, self._note_tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
             f"deadman up: hold button {button_index} to keep {estop_topic}=False; "
             f"joy-timeout={joy_timeout_s}s"
         )
+
+    def _note_tick(self) -> None:
+        self._liveness.tick()
+        if problem := self._liveness.why_not_settled():
+            self.get_logger().warn(problem)
 
     def _on_joy(self, msg: Joy) -> None:
         if not self._liveness.usable():
