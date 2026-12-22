@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,21 @@ NOT_READY = 3
 #: The bridge's reason when /lowstate reached it before the first deadman message. That is a
 #: matter of discovery order at the start, tested by itself; any other early latch is a failure.
 STARTUP_LATCH = "bridge latching to hold: no /phoenix/estop publisher"
+
+
+def _end(processes) -> None:
+    """Ask first: a killed process leaves its shared-memory segments of FastDDS behind."""
+    for p in processes:
+        if p.poll() is None:
+            p.send_signal(signal.SIGCONT)
+            p.terminate()
+    deadline = time.monotonic() + 3.0
+    for p in processes:
+        try:
+            p.wait(max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
 
 
 def _program(module: str) -> list[str]:
@@ -158,9 +175,7 @@ def run(rmw, shim):
             finally:
                 observer.kill()
                 observer.wait()
-                for p in processes.values():
-                    p.kill()
-                    p.wait()
+                _end(processes.values())
             result = json.loads(out.splitlines()[-1])
             for name, text in logs.items():  # shown by pytest if the test fails
                 print(f"--- {name}\n{text}")
