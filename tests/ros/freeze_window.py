@@ -94,6 +94,7 @@ def node(which: str, point: str, args: list[str]) -> None:
         return result
 
     def reset(*_):
+        state["armed"] = False  # not reached because of a stall: nobody would wake it later
         me, now = state["node"], time.monotonic_ns()
         me._liveness.away_s, me._liveness._ticks = None, (now, now)
         if which == "bridge":
@@ -169,6 +170,7 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
             spin(0.15)
             if len(seen) < 5 or not all(driving(v) for _, v in seen[-3:]):
                 void += 1  # a stall of the host had latched it
+                child.send_signal(signal.SIGCONT)
                 child.send_signal(signal.SIGUSR2)
                 continue
             if point in ("random", "aimed"):

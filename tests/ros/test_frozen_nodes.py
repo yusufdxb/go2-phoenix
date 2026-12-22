@@ -300,7 +300,9 @@ def test_a_bridge_frozen_around_its_last_check(run, policy, point, old) -> None:
     assert {tuple(v) for v in after_waking(seen, "lowcmd")} == {HOLD}
 
 
-@pytest.mark.parametrize(("point", "old"), [("begin", 0), ("compute", 0), ("send", 1)])
+@pytest.mark.parametrize(
+    ("point", "old"), [("begin", 0), ("noted", 0), ("compute", 0), ("send", 1)]
+)
 def test_a_policy_node_frozen_around_its_last_check(run, policy, point, old) -> None:
     seen = run(
         {"policy": ["trap.py", point, "ros2_policy_node", *policy]},

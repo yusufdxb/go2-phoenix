@@ -347,6 +347,24 @@ def test_policy_latches_and_sends_nothing(stack, first) -> None:
     assert sent == []
 
 
+def test_policy_that_aborts_after_a_freeze_sends_no_default_pose(stack) -> None:
+    """Frozen after the check at the start of the step: every sensor then looks stale."""
+    policy, sent = stack.policy, []
+    stack.fabric.subs[stack.cfg["topics"]["joint_command"]].append(("probe", sent.append))
+    check, calls = policy._still_running, []
+
+    def check_then_freeze():
+        running = check()
+        if not calls:
+            stack.fabric.now_ns += 2 * NS
+        calls.append(running)
+        return running
+
+    policy._still_running = check_then_freeze
+    policy._control_step()
+    assert calls[0] and policy._estopped and sent == []
+
+
 def test_policy_does_not_send_a_target_it_computed_before_a_freeze(stack) -> None:
     policy, sent = stack.policy, []
     run = policy.session.run
