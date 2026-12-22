@@ -66,10 +66,16 @@ Isaac Lab and ROS 2 paths run manually on the workstation and the robot:
 
 ```bash
 pytest tests -m sim    # requires Isaac Lab + GPU
-pytest tests -m ros    # requires a running ROS 2 environment
+pytest tests -m ros    # requires ROS 2 and the unitree_go messages; run in CI under both RMWs
 ```
 
 ## Safety semantics on the deploy path
+
+Timeouts and control timers run on `CLOCK_MONOTONIC`, so a step of the wall clock (NTP, a board without a clock
+battery) neither hides a dead node nor stops a healthy one. `tests/ros` starts the shipped nodes as real processes, steps their
+wall clock by 30 s both ways, and kills, freezes and duplicates them. It shows what the software commands, with the bridge in dry
+mode; it is not evidence about the robot. A frozen bridge still leaves the motors with their last command: nothing in
+this repository catches that.
 
 The real-robot side fails closed by default. `ros2_policy_node` and
 `lowcmd_bridge_node` both treat a stale `/phoenix/estop` heartbeat as an

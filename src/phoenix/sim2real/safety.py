@@ -10,6 +10,11 @@ that take an injected clock — those live here so the unit tests in
 from __future__ import annotations
 
 
+def _is_fresh(last_ns: int, now_ns: int, timeout_s: float) -> bool:
+    """A receipt time in the future means the clock went back: not fresh."""
+    return 0.0 <= (now_ns - last_ns) / 1e9 <= timeout_s
+
+
 def estop_is_active(
     *,
     last_msg_received_ns: int | None,
@@ -27,12 +32,11 @@ def estop_is_active(
     * Last message says ``False`` AND fresh → False.
 
     The bridge / policy node is expected to call this every control tick
-    using its own monotonic clock.
+    using its own monotonic clock (``time.monotonic_ns``, never the ROS clock).
     """
     if last_msg_received_ns is None or latest_value is None:
         return True
-    age_s = (now_ns - last_msg_received_ns) / 1e9
-    if age_s > timeout_s:
+    if not _is_fresh(last_msg_received_ns, now_ns, timeout_s):
         return True
     return bool(latest_value)
 
@@ -52,7 +56,7 @@ def sensor_is_stale(
     """
     if last_msg_received_ns is None:
         return True
-    return (now_ns - last_msg_received_ns) / 1e9 > timeout_s
+    return not _is_fresh(last_msg_received_ns, now_ns, timeout_s)
 
 
 def deadman_should_estop(
@@ -70,7 +74,7 @@ def deadman_should_estop(
     """
     if last_input_ns is None:
         return True
-    if (now_ns - last_input_ns) / 1e9 > timeout_s:
+    if not _is_fresh(last_input_ns, now_ns, timeout_s):
         return True
     return not button_held
 

@@ -60,6 +60,7 @@ from .safety import (
     startup_state,
     velocity_command_limits,
 )
+from .steady_timer import SteadyTimer
 
 logger = logging.getLogger("phoenix.sim2real.ros2_policy_node")
 
@@ -279,7 +280,7 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         )
         self.cmd_pub = self.node.create_publisher(Float64MultiArray, topics["joint_command"], qos)
 
-        self.node.create_timer(1.0 / self.rate_hz, self._control_step)
+        self._timer = SteadyTimer(self.node, 1.0 / self.rate_hz, self._control_step)
 
     def _on_imu(self, msg):
         self._latest_imu = msg
