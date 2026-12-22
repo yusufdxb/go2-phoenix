@@ -3,19 +3,19 @@
 [![CI](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml/badge.svg)](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Sim-to-real walking for the Unitree GO2: train a policy in simulation, run it on the robot, measure why it falls short, and retrain against what was measured.
+Sim-to-real walking for the Unitree GO2: train a policy in simulation, run it on the robot, measure where it falls short, and fine-tune it with joint friction in the simulator.
 
-**Told to walk 1.20 m, the original policy covered 0.81 m. After retraining with the joint friction measured on the robot, it covered 1.19 m.**
+**Told to walk 1.20 m, the original policy covered 0.81 m. Two policies fine-tuned from it with randomized joint friction covered 1.19 m and 1.24 m: in this trial, that fine-tuning closed the gap.**
 
 | Policy | Walked, mean of 4 | Share of command | Heading drift |
 |---|---|---|---|
 | A: original, no joint friction in training | 0.81 m | 68 % | 1.5 deg |
-| B: retrained around the measured friction | **1.19 m** | 99 % | 1.4 deg |
-| C: retrained with a broad friction range | 1.24 m | 103 % | 0.2 deg |
+| B: fine-tuned, friction around the values measured on the robot | 1.19 m | 99 % | 1.4 deg |
+| C: fine-tuned, broad friction range, measured values not used | 1.24 m | 103 % | 0.2 deg |
 
-Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balanced order, distance by tape. B and C each differ from A with exact permutation p = 0.029, the smallest value four against four can give. [Protocol, every reading, deviations](docs/evidence/2026-10-20_abc_hardware/README.md).
+Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balanced order. Distances are by tape, which resolves about 1.3 cm, or 1.1 % of 1.20 m. B and C each differ from A with exact permutation p = 0.029, the smallest value four against four can give. [Protocol, every reading, deviations](docs/evidence/2026-10-20_abc_hardware/README.md).
 
-**Not shown:** turns, other speeds or other floors with the retrained policies. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
+**Not shown:** that friction is what made the difference. B and C had 1,000 more training iterations than A, and the control arm, the same fine-tuning without friction, was not run. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
 <a href="https://youtu.be/eCzeuW2WKgY"><img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxres3.jpg" alt="Video still: the GO2 walking on a lab floor without a rope, operator seated behind it" width="560"></a>
 
@@ -25,8 +25,8 @@ Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balance
 
 1. **The gap.** In the first walks, on 7 October, policy A covered 0.71 m of 1.20 m and turned about 18 of 86 degrees. The same commands in MuJoCo, without joint friction, gave 1.06 m and 66 degrees ([replay table](docs/evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)).
 2. **The measurement.** With the robot hung and its feet off the ground, each joint was ramped slowly in both directions until it broke away. Static friction was 0.24 to 0.35 N m at the hips, 0.17 to 0.34 at the thighs and 0.42 to 0.96 at the calves ([data and probe](https://github.com/yusufdxb/go2-phoenix/tree/e54c66fad7741d063c1b47ec56203c2f5543efb6/docs/hardware/2026-10-07_friction_probe)). The training simulator had none.
-3. **The check.** With the measured values, the MuJoCo replay drops to 0.79 m and 30 degrees. That explains much of the gap, not all of it. Friction that grows under load would fit the rest; it has not been measured.
-4. **The retrain.** B and C each continue from A for 1,000 iterations, with friction around the measured values or drawn from 0 to 1.6 N m. MuJoCo predicted 54, 84 and 98 % of the command for A, B and C. The robot gave 68, 99 and 103 %: the same order, further in every case.
+3. **The check.** With the measured values, the MuJoCo replay drops to 0.79 m and 30 degrees. That reproduces much of the gap in simulation, not all of it. Friction that grows under load would fit the rest; it has not been measured.
+4. **The fine-tuning.** B and C each continue from A for 1,000 iterations. B draws static friction around the measured values, C from 0 to 1.6 N m. They also differ in viscous friction (up to 0.05 and up to 0.1), in per-robot jitter (0.15 and none) and in seed, so B against C does not isolate the friction range. MuJoCo predicted 54, 84 and 98 % of the command for A, B and C. The robot gave 68, 99 and 103 %: the same order, further in every case.
 
 ## From simulation to the robot
 
@@ -39,7 +39,7 @@ A loop from recorded failures back into training is written and unit-tested, but
 
 ## Safety layer: tested in software only
 
-Reviews in December found real defects in the deploy nodes. All three are fixed on `main`; the fixes are tested in software only:
+Reviews in December found real defects in the deploy nodes. The fixes are merged and tested in software only:
 
 - **Clock steps** ([#13](https://github.com/yusufdxb/go2-phoenix/pull/13)). Timeouts used the wall clock. After a 30 s step back, the motor bridge stopped publishing until the clock caught up, and a dead policy or a lost stop signal went unnoticed.
 - **Resuming after a freeze** ([#14](https://github.com/yusufdxb/go2-phoenix/pull/14)). A bridge that had been frozen for 2 s took the messages queued meanwhile for fresh and went on driving the joints. The first fix had made this worse.
@@ -85,9 +85,9 @@ Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](docs/DEVELOPMEN
 
 - **Short, straight walks only.** All 12 were at 0.3 m/s for 4 s.
 - **Turns fall short.** Before the retrain, the robot made about a fifth of a commanded turn (two attempts). In MuJoCo, B and C reach 59 % and 71 %; neither has turned on the robot.
-- **Small trial.** The plan calls it exploratory. It was written before the walks but published after them, so GitHub alone cannot confirm the order. B and C were each chosen as the best of several candidates in MuJoCo.
+- **Small trial.** The plan calls it exploratory. That it predates the walks rests on its commit date, 18 October, because it was published only after them. B and C were each chosen as the best of several candidates in MuJoCo.
 - **Starting needs care.** Starting the bridge is not safe while another controller is active, and the robot must be supported at every start.
-- **Tape readings** resolve about 1.3 cm and were relayed verbally, not photographed.
+- **Tape readings** were relayed verbally, not photographed.
 
 ## More
 
