@@ -6,6 +6,12 @@ problems, then waits until the deadman is held and every live check has been goo
 one second. It publishes velocity commands only: the policy node, the bridge and the
 deadman publisher must already be running and keep all of their own stops.
 
+The policy in control has to say so: ``topics.policy_state`` (std_msgs/Int64MultiArray) carries
+``[run id, step]`` on every tick on which the policy ran on fresh sensors. The run id is
+``started_mono_ns`` of its ``.run.json``. Any controller that does this can be used.
+
+One policy run plays one sequence. ``<policy run>.claimed`` marks it as used.
+
 See ``docs/phm_stage1_recording.md`` before using it.
 """
 
@@ -14,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import signal
 import sys
 import time
@@ -22,7 +29,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from phoenix.real_world.run_identity import boot_id, code_version, uptime_s, utc_now
+from phoenix.real_world.run_identity import (
+    boot_id,
+    code_version,
+    file_sha256,
+    uptime_s,
+    utc_now,
+)
 
 from .command_sequence import (
     AUTHORIZATION_NOTICE,
@@ -36,9 +49,12 @@ from .command_sequence import (
     policy_window_left_s,
     static_problems,
 )
+from .steady_timer import SteadyTimer
 
 RECORD_SCHEMA = "phoenix-sequence-record/1"
 RATE_HZ = 50.0
+#: Time for the ROS graph to show another /cmd_vel publisher before this one is created.
+DISCOVERY_S = 1.5
 
 
 class SequenceRecord:
@@ -63,7 +79,7 @@ class SequenceRecord:
                 "phase": cmd.phase,
                 "command": list(cmd.values),
                 "battery_pct": health.battery_pct,
-                "max_motor_c": health.max_motor_c,
+                "max_motor_c": max(health.motors_c) if health.motors_c else None,
                 "tilt_deg": health.tilt_deg,
             }
         )
@@ -81,6 +97,7 @@ class SequenceNode:
         seq: CommandSequence,
         *,
         topics: dict[str, str],
+        policy_run_id: int,
         policy_deadline_ns: int,
         record_path: Path,
         header: dict[str, Any],
@@ -88,7 +105,7 @@ class SequenceNode:
         from geometry_msgs.msg import Twist
         from rclpy.node import Node
         from rclpy.qos import QoSProfile, ReliabilityPolicy
-        from std_msgs.msg import Bool, Float64MultiArray
+        from std_msgs.msg import Bool, Int64MultiArray
         from unitree_go.msg import LowState
 
         self._twist = Twist
@@ -97,7 +114,9 @@ class SequenceNode:
         self._cmd_topic = topics["cmd_vel"]
         self._estop: tuple[bool, int] | None = None
         self._lowstate: tuple[Any, int] | None = None
-        self._policy_ns: int | None = None
+        self._policy_run_id = policy_run_id
+        self._policy: tuple[int, int] | None = None  # step, receipt
+        self._up_ns = time.monotonic_ns()
         self._start: dict[str, Any] | None = None
         self._end: dict[str, Any] | None = None
 
@@ -105,11 +124,10 @@ class SequenceNode:
         qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.node.create_subscription(Bool, topics["estop"], self._on_estop, qos)
         self.node.create_subscription(LowState, "/lowstate", self._on_lowstate, qos)
-        self.node.create_subscription(
-            Float64MultiArray, topics["joint_command"], self._on_policy, qos
-        )
-        self._pub = self.node.create_publisher(Twist, self._cmd_topic, qos)
-        self.node.create_timer(1.0 / RATE_HZ, self.tick)
+        self.node.create_subscription(Int64MultiArray, topics["policy_state"], self._on_policy, qos)
+        self._qos = qos
+        self._pub = None  # not before the graph shows that nobody else publishes
+        self._timer = SteadyTimer(self.node, 1.0 / RATE_HZ, self.tick)
 
     def _on_estop(self, msg) -> None:
         self._estop = (bool(msg.data), time.monotonic_ns())
@@ -119,7 +137,10 @@ class SequenceNode:
         self._lowstate = (msg, time.monotonic_ns())
 
     def _on_policy(self, msg) -> None:
-        self._policy_ns = time.monotonic_ns()
+        run_id, step = msg.data
+        # Another run, or one that repeats itself, is not evidence that this policy is running.
+        if run_id == self._policy_run_id and (self._policy is None or step > self._policy[0]):
+            self._policy = (step, time.monotonic_ns())
 
     def power_state(self) -> dict[str, Any]:
         """Which boot this is and how long computer and robot have been up."""
@@ -129,21 +150,22 @@ class SequenceNode:
         def age(ns: int | None) -> float | None:
             return None if ns is None else (now_ns - ns) / 1e9
 
-        battery = hottest = tilt = None
+        battery = motors = tilt = None
         if self._lowstate is not None:
             state = self._lowstate[0]
             battery = float(state.bms_state.soc)
-            hottest = max(float(state.motor_state[i].temperature) for i in range(12))
+            motors = tuple(float(state.motor_state[i].temperature) for i in range(12))
             tilt = tilt_deg(*(float(v) for v in state.imu_state.quaternion))
         return Health(
             estop_value=self._estop[0] if self._estop else None,
             estop_age_s=age(self._estop[1]) if self._estop else None,
             lowstate_age_s=age(self._lowstate[1]) if self._lowstate else None,
-            policy_age_s=age(self._policy_ns),
+            policy_age_s=age(self._policy[1]) if self._policy else None,
             battery_pct=battery,
-            max_motor_c=hottest,
+            motors_c=motors,
             tilt_deg=tilt,
-            cmd_vel_publishers=self.node.count_publishers(self._cmd_topic),
+            other_cmd_vel_publishers=self.node.count_publishers(self._cmd_topic)
+            - (self._pub is not None),
         )
 
     def _publish(self, values: tuple[float, float, float]) -> None:
@@ -154,6 +176,10 @@ class SequenceNode:
     def tick(self) -> None:
         now = time.monotonic_ns()
         health = self.health(now)
+        if self._pub is None and health.other_cmd_vel_publishers == 0:
+            if now - self._up_ns < DISCOVERY_S * 1e9:
+                return
+            self._pub = self.node.create_publisher(self._twist, self._cmd_topic, self._qos)
         cmd = self.runner.step(now, health)
         if self._start is None and self.runner.started_ns is not None:
             self._start = self.power_state()
@@ -173,6 +199,7 @@ class SequenceNode:
                 "outcome": self.runner.outcome or "crashed",
                 "waiting_for": self.runner.waiting_for,
                 "started_mono_ns": started,
+                "deadman_released_after": self.runner.released,
                 "start": self._start,
                 "end": self._end,
             }
@@ -197,7 +224,9 @@ def tilt_deg(w: float, x: float, y: float, z: float) -> float | None:
 
 
 def run_live(node: SequenceNode, spin_once) -> int:
-    """Spin until the runner is done. SIGINT and SIGTERM end the motion, not the process."""
+    """Spin until the runner is done. SIGINT, SIGTERM, SIGHUP and the death of the parent
+    process end the motion first and the process a second later."""
+    parent = os.getppid()
     stop: list[int] = []
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *_: stop.append(1))
@@ -205,6 +234,8 @@ def run_live(node: SequenceNode, spin_once) -> int:
         while not node.runner.done:
             if stop:
                 node.runner.interrupt(time.monotonic_ns())
+            elif os.getppid() != parent:  # nobody is left who could stop this process
+                node.runner.interrupt(time.monotonic_ns(), "parent_gone")
             spin_once()
     finally:
         node.close()
@@ -258,9 +289,12 @@ def main(argv: list[str] | None = None) -> int:
         today=date.today().isoformat(),
         identity=identity,
         preflight=json.loads(args.preflight.read_text()),
+        config_sha256=file_sha256(args.config),
         boot_id=boot_id(),
         now_ns=now_ns,
     )
+    if claim_path(args.policy_run).exists():
+        problems.append("this policy run has already played a sequence; start a new one")
     if args.record.exists():
         problems.append(f"{args.record} exists")
     for problem in problems:
@@ -273,6 +307,10 @@ def main(argv: list[str] | None = None) -> int:
         print("Checks passed. Nothing was published; --live is required to move.")
         return 0
     return _main_live(args, seq, cfg, identity, auth, now_ns)
+
+
+def claim_path(policy_run: Path) -> Path:
+    return policy_run.with_name(policy_run.name + ".claimed")
 
 
 def _write_identity(out: Path, seq, identity) -> int:  # pragma: no cover - needs ROS 2
@@ -316,21 +354,27 @@ def _main_live(args, seq, cfg, identity, auth, now_ns) -> int:  # pragma: no cov
         "code_version": code_version(),
         "authorization": asdict(auth),
     }
+    claim = claim_path(args.policy_run)
+    claim.open("x").close()
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     try:
         node = SequenceNode(
             seq,
             topics={
                 "cmd_vel": cfg["topics"]["cmd_vel"],
-                "joint_command": cfg["topics"]["joint_command"],
+                "policy_state": cfg["topics"].get("policy_state", "/phoenix/policy_state"),
                 "estop": cfg["safety"]["emergency_stop_topic"],
             },
+            policy_run_id=identity["started_mono_ns"],
             policy_deadline_ns=now_ns + int(policy_window_left_s(identity, now_ns) * 1e9),
             record_path=args.record,
             header=header,
         )
+        print("After the run, release the deadman to end this process.")
         code = run_live(node, lambda: rclpy.spin_once(node.node, timeout_sec=0.01))
         print(f"{node.runner.outcome} (waiting for: {node.runner.waiting_for})")
+        if node.runner.started_ns is None:
+            claim.unlink()  # nothing was commanded, the policy run is still unused
         return code
     finally:
         if rclpy.ok():

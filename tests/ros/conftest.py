@@ -16,6 +16,12 @@ REPO = HERE.parents[1]
 NOT_READY = 3
 
 
+def _program(module: str) -> list[str]:
+    if module.endswith(".py"):  # a helper of these tests
+        return [str(HERE / module)]
+    return ["-m", f"phoenix.sim2real.{module}"]
+
+
 @pytest.fixture(scope="session", params=["rmw_fastrtps_cpp", "rmw_cyclonedds_cpp"])
 def rmw(request):
     from ament_index_python.packages import PackageNotFoundError, get_package_prefix
@@ -93,7 +99,7 @@ def run(rmw, shim):
             schedule.write_bytes(bytes(4096))
             processes = {
                 name: subprocess.Popen(
-                    [sys.executable, "-m", f"phoenix.sim2real.{module}", *args],
+                    [sys.executable, *_program(module), *args],
                     env=stepped,
                     cwd=REPO,
                     stdout=subprocess.DEVNULL,

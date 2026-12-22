@@ -84,6 +84,9 @@ def policy_run_identity(
         "max_runtime_s": float(cfg["safety"]["max_runtime_s"]),
         "action_scale": float(cfg["control"]["action_scale"]),
         "joint_order": list(cfg["joint_order"]),
+        "default_joint_pos": [
+            float(cfg["control"]["default_joint_pos"][name]) for name in cfg["joint_order"]
+        ],
         "units": LOG_UNITS,
     }
 

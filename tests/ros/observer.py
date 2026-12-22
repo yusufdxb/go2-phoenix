@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import rclpy
+from geometry_msgs.msg import Twist
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, JointState, Joy
 from std_msgs.msg import Bool, Float64MultiArray
@@ -47,6 +48,12 @@ def joints():
     return JointState(name=JOINTS, position=[0.0] * 12, velocity=[0.0] * 12)
 
 
+def twist():
+    msg = Twist()
+    msg.linear.x = 0.4
+    return msg
+
+
 def imu():
     msg = Imu()
     msg.orientation.w = 1.0
@@ -67,8 +74,10 @@ INPUTS = {
     "joy": ("/joy", Joy, 50, lambda: Joy(buttons=[0, 0, 0, 0, 1, 0])),
     "joints": ("/joint_states", JointState, 100, joints),
     "imu": ("/imu/data", Imu, 100, imu),
+    "teleop": ("/cmd_vel", Twist, 20, twist),
 }
 OUTPUTS = {
+    "cmd": ("/cmd_vel", Twist, lambda m: [m.linear.x, m.angular.z]),
     "lowcmd": ("/lowcmd_dry", LowCmd, lambda m: [m.motor_cmd[0].kp, m.motor_cmd[0].q]),
     "estop": ("/phoenix/estop", Bool, lambda m: m.data),
     "target": (
@@ -100,6 +109,8 @@ def main(
     add=(),
     signals=(),
     resume_after=None,
+    lowstate_readers=1,
+    wait_for_motion=False,
 ):
     """Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
@@ -132,11 +143,14 @@ def main(
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
 
-    # The bridge latches hold if /lowstate arrives before the first deadman message.
+    # The bridge latches hold if /lowstate arrives before the first deadman message, so the
+    # robot stays silent until every reader of its state is up and has heard the deadman.
     late = [f for f in feeds if f.name == "lowstate"]
     feeds[:] = [f for f in feeds if f.name != "lowstate"]
     spin_until(
-        time.monotonic() + 40.0, lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
+        time.monotonic() + 40.0,
+        lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
+        and all(f.pub.get_subscription_count() >= lowstate_readers for f in late),
     )
     spin_until(time.monotonic() + 1.5)
     feeds += late
@@ -145,8 +159,13 @@ def main(
     if silent:
         print(f"never published: {silent}", file=sys.stderr)
         sys.exit(3)
+    if wait_for_motion:
+        spin_until(time.monotonic() + 40.0, lambda: seen["cmd"] and seen["cmd"][-1][1][0] >= 0.2)
+        if not seen["cmd"] or seen["cmd"][-1][1][0] < 0.2:
+            print("the sequence never started", file=sys.stderr)
+            sys.exit(3)
     # An executor busy at the moment of the step does not stall: let it settle.
-    spin_until(time.monotonic() + 0.5)
+    spin_until(time.monotonic() + (0.0 if wait_for_motion else 0.5))
     for v in seen.values():
         v.clear()
 

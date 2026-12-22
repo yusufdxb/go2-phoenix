@@ -50,6 +50,7 @@ MESSAGES = {
     "std_msgs": {
         "Bool": lambda: {"data": False},
         "Float64MultiArray": lambda: {"data": []},
+        "Int64MultiArray": lambda: {"data": []},
     },
     "geometry_msgs": {
         "Twist": lambda: {"linear": Obj(x=0.0, y=0.0, z=0.0), "angular": Obj(x=0.0, y=0.0, z=0.0)}
@@ -98,6 +99,9 @@ class Fabric:
         # A different phase per timer: the nodes are not synchronised.
         phase = (len(self.timers) * 3_100_000) % 20_000_000
         self.timers.append([self.now_ns + phase, round(NS / hz), node, cb])
+
+    def timer(self, node, period_s, cb) -> None:
+        self.every(1.0 / period_s, cb, node._name)
 
     def run_until(self, t_ns, stop=lambda: False) -> None:
         while not stop():
@@ -183,7 +187,9 @@ def random_policy(seed=0) -> dict:
 class Stack:
     """Robot model, deadman, both bridges, policy node and sequence node."""
 
-    def __init__(self, monkeypatch, tmp_path: Path, policy: dict | None = None) -> None:
+    def __init__(
+        self, monkeypatch, tmp_path: Path, policy: dict | None = None, follow: float = 1.0
+    ) -> None:
         self.fabric = fabric = Fabric()
         self.tmp = tmp_path
         self.policy_arrays = policy or random_policy()
@@ -193,9 +199,13 @@ class Stack:
         order = self.cfg["joint_order"]
         self.q = np.array([self.policy_arrays["q0"][order.index(n)] for n in MOTORS], float)
         self.dq = np.zeros(12)
+        #: Share of the way from the default pose to the target that the joints go. A trained
+        #: policy expects a body with weight and walks this one away from its pose.
+        self.follow, self.stand = follow, self.q.copy()
         self.target = self.q.copy()
-        self.tilt = 0.02
-        self.battery, self.hottest = 80.0, 30.0
+        self.tilt = 0.0
+        self.yaw = 0.0
+        self.battery, self.motors = 80.0, [30.0 - 0.1 * i for i in range(12)]
         self.deadman_held, self.deadman_alive, self.robot_alive = True, True, True
         self.fed: list[tuple[int, tuple, bool]] = []
         self.sent: list[tuple[int, tuple]] = []
@@ -279,9 +289,12 @@ class Stack:
         # Bitwise in Python and most of the run time; test_motor_crc.py covers it.
         monkeypatch.setattr(self.modules["lowcmd_bridge_node"], "compute_crc", lambda _raw: 1)
         clock = Obj(monotonic_ns=lambda: fabric.now_ns, monotonic=lambda: fabric.now_ns / 1e9)
-        monkeypatch.setattr(self.modules["ros2_policy_node"], "time", clock)
         node = self.modules["command_sequence_node"]
-        monkeypatch.setattr(node, "time", clock)
+        for mod in self.modules.values():
+            if hasattr(mod, "time"):
+                monkeypatch.setattr(mod, "time", clock)
+            if hasattr(mod, "SteadyTimer"):  # paced by the simulated clock instead of a thread
+                monkeypatch.setattr(mod, "SteadyTimer", fabric.timer)
         self.boot = "00000000-0000-4000-8000-000000000001"
         for mod in (node, run_identity):
             monkeypatch.setattr(mod, "boot_id", lambda: self.boot)
@@ -299,23 +312,38 @@ class Stack:
         if not self.robot_alive:
             return
         before = self.q.copy()
-        self.q += 0.3 * (self.target - self.q) + self.rng.normal(0, 1e-3, 12)
-        self.dq = (self.q - before) * 100
+        # Smooth second-order joints, so that dq is the derivative of q as on the robot.
+        t, dt = self.fabric.now_ns / NS, 0.01
+        self.dq += dt * (
+            900.0 * (self.stand + self.follow * (self.target - self.stand) - self.q)
+            - 60.0 * self.dq
+        )
+        self.q = before + dt * self.dq + self.rng.normal(0, 1e-6, 12)
+        # A small sway and a turn that follows the command at a fifth, as measured.
+        amp, wr, wp = 0.02, 2 * np.pi * 1.3, 2 * np.pi * 0.9
+        roll, d_roll = self.tilt + amp * np.sin(wr * t), amp * wr * np.cos(wr * t)
+        pitch, d_pitch = amp * np.sin(wp * t), amp * wp * np.cos(wp * t)
+        d_yaw = 0.2 * float(self.policy._fed_command[2]) if hasattr(self, "policy") else 0.0
+        self.yaw += d_yaw * dt
         msg = self.msg["LowState"]()
         for i in range(12):
             m = msg.motor_state[i]
-            m.q, m.dq, m.temperature = self.q[i], self.dq[i], self.hottest - (i > 0)
-        half = 0.5 * self.tilt
-        roll = 0.6 * half
-        pitch = 0.8 * half
-        norm = np.sqrt(1 + roll**2 + pitch**2) if self.tilt < 0.1 else None
-        if norm is None:
-            w, x, y = np.cos(half), 0.6 * np.sin(half), 0.8 * np.sin(half)
-        else:
-            w, x, y = 1 / norm, roll / norm, pitch / norm
+            m.q, m.dq, m.temperature = self.q[i], self.dq[i], self.motors[i]
+        (cr, sr), (cp, sp), (cy, sy) = (
+            (np.cos(a / 2), np.sin(a / 2)) for a in (roll, pitch, self.yaw)
+        )
         msg.imu_state = Obj(
-            quaternion=[w, x, y, 0.0],
-            gyroscope=list(self.rng.normal(0, 0.3, 3)),
+            quaternion=[
+                cr * cp * cy + sr * sp * sy,
+                sr * cp * cy - cr * sp * sy,
+                cr * sp * cy + sr * cp * sy,
+                cr * cp * sy - sr * sp * cy,
+            ],
+            gyroscope=[
+                d_roll - np.sin(pitch) * d_yaw,
+                np.cos(roll) * d_pitch + np.sin(roll) * np.cos(pitch) * d_yaw,
+                -np.sin(roll) * d_pitch + np.cos(roll) * np.cos(pitch) * d_yaw,
+            ],
             accelerometer=[0.0, 0.0, 9.81],
         )
         msg.bms_state.soc = self.battery
@@ -343,15 +371,16 @@ class Stack:
 
     # --- sequence
 
-    def start_sequence(self, seq, *, policy_window_s=119.0):
+    def start_sequence(self, seq, *, policy_window_s=119.0, run_id=None):
         self.record = self.tmp / "run.jsonl"
         self.runner_node = self.modules["command_sequence_node"].SequenceNode(
             seq,
             topics={
                 "cmd_vel": "/cmd_vel",
-                "joint_command": self.cfg["topics"]["joint_command"],
+                "policy_state": self.cfg["topics"]["policy_state"],
                 "estop": "/phoenix/estop",
             },
+            policy_run_id=self.policy._started_ns if run_id is None else run_id,
             policy_deadline_ns=self.fabric.now_ns + round(policy_window_s * NS),
             record_path=self.record,
             header={
@@ -369,13 +398,14 @@ class Stack:
         self.fabric.run_until(runner.started_ns + round(seq_t * NS))
 
     def finish(self) -> None:
-        """Runner to its end, two more seconds of policy, then the operator releases."""
-        self.fabric.run_for(70.0, lambda: self.runner_node.runner.done)
-        self.runner_node.close()
-        self.fabric.dead.add("phoenix_command_sequence")
+        """Runner to its outcome, two more seconds of standing, then the operator releases."""
+        runner = self.runner_node.runner
+        self.fabric.run_for(80.0, lambda: runner.outcome is not None)
         self.fabric.run_for(2.0)
         self.deadman_held = False
-        self.fabric.run_for(0.5)
+        self.fabric.run_for(1.5, lambda: runner.done)
+        self.runner_node.close()
+        self.fabric.dead.add("phoenix_command_sequence")
 
     def joints_by_name(self, rx_ns: int) -> dict[str, float]:
         return dict(zip(MOTORS, self.truth[rx_ns], strict=True))

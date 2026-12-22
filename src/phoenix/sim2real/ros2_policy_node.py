@@ -21,6 +21,10 @@ Safety:
   position / velocity / torque limit clipping is not implemented here.
 * ``/cmd_vel`` is clipped to ``safety.max_command`` and counts for
   ``safety.cmd_vel_timeout_s``; after that the policy is fed a zero command.
+* A second ``/cmd_vel`` publisher latches ``cmd_vel_contention``: two sources of commands
+  would be mixed, and neither could stop the robot.
+* ``/phoenix/policy_state`` (std_msgs/Int64MultiArray: run id, step) is published only on
+  ticks on which the policy ran on fresh sensors.
 * Attitude abort (pitch/roll) and NaN-in-joint-state abort; same latch path
   as an external estop — node stops publishing policy actions and holds
   the default stand pose.
@@ -63,6 +67,10 @@ from .safety import (
 from .steady_timer import SteadyTimer
 
 logger = logging.getLogger("phoenix.sim2real.ros2_policy_node")
+
+POLICY_STATE_TOPIC = "/phoenix/policy_state"
+#: Control ticks between two looks at the ROS graph for a second /cmd_vel publisher.
+CONTENTION_CHECK_TICKS = 10
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -127,9 +135,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         from rclpy.node import Node
         from rclpy.qos import QoSProfile, ReliabilityPolicy
         from sensor_msgs.msg import Imu, JointState
-        from std_msgs.msg import Bool, Float64MultiArray
+        from std_msgs.msg import Bool, Float64MultiArray, Int64MultiArray
 
         self._float_msg = Float64MultiArray
+        self._state_msg = Int64MultiArray
 
         self.joint_order = JointOrder(tuple(cfg["joint_order"]))
         self.default_q = np.asarray(
@@ -272,6 +281,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 
         topics = cfg["topics"]
+        self._cmd_vel_topic = topics["cmd_vel"]
+        self.state_pub = self.node.create_publisher(
+            Int64MultiArray, topics.get("policy_state", POLICY_STATE_TOPIC), qos
+        )
         self.node.create_subscription(Imu, topics["imu"], self._on_imu, qos)
         self.node.create_subscription(JointState, topics["joint_states"], self._on_joint_state, qos)
         self.node.create_subscription(Twist, topics["cmd_vel"], self._on_cmd_vel, qos)
@@ -373,6 +386,12 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             self._publish_default_pose()
             return
 
+        if self._step_idx % CONTENTION_CHECK_TICKS == 0:
+            if self.node.count_publishers(self._cmd_vel_topic) > 1:
+                self._latch_abort("cmd_vel_contention")
+                self._publish_default_pose()
+                return
+
         # startup == "ready": fall through to the steady-state freshness check.
         ok, reason = self._ready_to_command_motion(now_ns)
         if not ok:
@@ -455,6 +474,9 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         msg = self._float_msg()
         msg.data = target.astype(np.float64).tolist()
         self.cmd_pub.publish(msg)
+        state = self._state_msg()
+        state.data = [self._started_ns, self._step_idx]
+        self.state_pub.publish(state)
 
         if self._logger is not None:
             self._log_step(

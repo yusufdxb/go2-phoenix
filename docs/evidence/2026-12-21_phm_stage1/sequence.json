@@ -31,11 +31,11 @@
     "width": 2.17
   },
   "required_clear_floor_m": {
-    "x_min": -1.27,
-    "x_max": 4.44,
-    "y_min": -1.18,
-    "y_max": 3.15,
-    "length": 5.71,
-    "width": 4.33
+    "x_min": -1.87,
+    "x_max": 5.04,
+    "y_min": -1.78,
+    "y_max": 3.75,
+    "length": 6.91,
+    "width": 5.53
   }
 }

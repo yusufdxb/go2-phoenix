@@ -30,7 +30,7 @@ import pyarrow.parquet as pq
 
 from phoenix.sim2real.command_sequence import CommandSequence, load_sequence
 
-from .run_identity import IDENTITY_SCHEMA, file_sha256, identity_path
+from .run_identity import IDENTITY_SCHEMA, LOG_UNITS, file_sha256, identity_path
 
 PHM_FORMAT = "phm-recording/1"
 EXPORT_SCHEMA = "phoenix-phm-export/1"
@@ -51,8 +51,23 @@ PHM_UNITS = {
 #: Older than this is stale by the policy node's own sensor limit. The longest delay is reported.
 MAX_COMMAND_DELAY_S = 0.2
 MIN_TICKS_FRACTION = 0.99
+#: Longest time without a tick, and longest time a sensor or the policy may repeat itself. The
+#: policy node calls a sensor stale after the same 0.2 s. The October logs reach 0.06 s and 1 tick.
+MAX_GAP_S = 0.2
+#: Physics that a wrong sign, unit or axis breaks. Range over the 26 October runs with the policy in
+#: control: joint speed 0.91 to 0.97, body rate 1.00 to 1.14, pose within 0.13 rad.
+SLOPE_RANGE = (0.7, 1.4)
+JOINT_SLOPE_RANGE = (0.4, 1.6)  # single joints while moving: 0.74 to 1.02
+MAX_POSE_OFFSET_RAD = 0.35
 #: Uptime, robot tick and log must advance together, as PHM checks too.
 MAX_CLOCK_ERROR_S = 1.0
+
+
+REQUIRED_IDENTITY = (
+    *("schema", "boot_id", "uptime_s", "started_mono_ns", "started_utc", "code_version"),
+    *("policy_onnx_sha256", "policy_weights_sha256", "config_sha256", "rate_hz", "joint_order"),
+    *("default_joint_pos", "units"),
+)
 
 
 class ExportError(ValueError):
@@ -75,13 +90,78 @@ def _int_column(table: pa.Table, name: str) -> np.ndarray:
 
 
 def _gravity(quat_xyzw: np.ndarray) -> np.ndarray:
-    """World gravity direction in the body frame, as the policy node computes it."""
-    from phoenix.sim2real.ros2_policy_node import _projected_gravity_from_quat
-
-    norm = np.linalg.norm(quat_xyzw.astype(np.float64), axis=1)
-    if np.any(np.abs(norm - 1.0) > 0.01):
+    """World gravity direction in the body frame, by the formula the policy is fed with."""
+    x, y, z, w = quat_xyzw.astype(np.float64).T
+    if np.any(np.abs(np.sqrt(x * x + y * y + z * z + w * w) - 1.0) > 0.01):
         raise ExportError("base_quat is not a unit quaternion")
-    return np.stack([_projected_gravity_from_quat(*map(float, row)) for row in quat_xyzw])
+    g = [-2.0 * (x * z - w * y), -2.0 * (y * z + w * x), -(1.0 - 2.0 * (x * x + y * y))]
+    return np.stack(g, axis=1).astype(np.float32)
+
+
+def _longest_repeat(x: np.ndarray) -> int:
+    """Longest run of consecutive rows equal to the row before."""
+    longest = run = 0
+    for same in np.all(x[1:] == x[:-1], axis=1):
+        run = run + 1 if same else 0
+        longest = max(longest, run)
+    return longest
+
+
+def _check_live(arrays: dict[str, np.ndarray], limit: int) -> None:
+    """Sensors and policy kept changing: a robot under control never repeats itself exactly."""
+    joints = np.hstack([arrays["q"], arrays["dq"]])
+    for what, x in (("joints", joints), ("gyro", arrays["gyro"]), ("action", arrays["action"])):
+        repeat = _longest_repeat(x)
+        if repeat > limit:
+            raise ExportError(f"frozen {what}: {repeat} identical ticks in a row")
+    if np.any(np.all(arrays["action"] == 0.0, axis=1)):
+        raise ExportError("ticks with an all-zero action: the policy did not run")
+
+
+def _slope(measured: np.ndarray, expected: np.ndarray) -> float:
+    """Least-squares factor between two series; NaN if there is no signal."""
+    power = float((expected * expected).sum())
+    return float((measured * expected).sum()) / power if power > 0.0 else float("nan")
+
+
+def _check_signs_and_units(arrays: dict[str, np.ndarray], default_q: np.ndarray) -> None:
+    """Joint speed must be the derivative of joint position, gravity must turn with the gyro,
+    a commanded turn must show in the gyro, and the robot must stand near its default pose."""
+    dt = np.diff(arrays["t"])[:, None]
+
+    def change(name: str) -> np.ndarray:
+        return np.diff(arrays[name].astype(np.float64), axis=0) / dt
+
+    def middle(name: str) -> np.ndarray:
+        x = arrays[name].astype(np.float64)
+        return 0.5 * (x[1:] + x[:-1])
+
+    speed, dq = change("q"), middle("dq")
+    checks = [("joint speed", _slope(speed, dq), SLOPE_RANGE)]
+    moving = np.any(arrays["cmd"][1:] != 0.0, axis=1)  # a joint of a standing robot is all noise
+    checks += [
+        (f"speed of {name}", _slope(speed[moving, i], dq[moving, i]), JOINT_SLOPE_RANGE)
+        for i, name in enumerate(PHM_JOINT_ORDER)
+    ]
+    gyro, gravity = middle("gyro"), middle("gravity")
+    for i, axis in enumerate("xy"):  # a turn about the vertical does not move gravity
+        others = gyro.copy()
+        others[:, i] = 0.0
+        alone = gyro - others
+        rest = change("gravity") + np.cross(others, gravity)
+        checks.append((f"body rate {axis}", _slope(rest, -np.cross(alone, gravity)), SLOPE_RANGE))
+    for what, slope, (low, high) in checks:
+        if not low <= slope <= high:
+            raise ExportError(f"{what}: wrong sign or unit (factor {slope:.2f}, expected 1)")
+    turning = arrays["cmd"][:, 2] > 0.0
+    if turning.any() and not arrays["gyro"][turning, 2].mean() > 0.0:
+        raise ExportError("body rate z: the robot turns against the command")
+    if not arrays["gravity"][:, 2].max() < -0.7:
+        raise ExportError("gravity: the robot is not upright, or the sign is wrong")
+    offset = np.abs(np.median(arrays["q"], axis=0) - default_q)
+    if offset.max() > MAX_POSE_OFFSET_RAD:
+        name = PHM_JOINT_ORDER[int(offset.argmax())]
+        raise ExportError(f"{name} stands {offset.max():.2f} rad from the default pose")
 
 
 def _arrays(table: pa.Table, t: np.ndarray) -> dict[str, np.ndarray]:
@@ -118,6 +198,13 @@ def _read_record(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]], dict
     header, commands, summary = rows[0], rows[1:-1], rows[-1]
     if header.get("schema") != RECORD_SCHEMA:
         raise ExportError(f"{path}: unknown record schema {header.get('schema')!r}")
+    for row, keys in (
+        (header, ("sequence_sha256", "policy_onnx_sha256", "boot_id")),
+        (summary, ("outcome", "started_mono_ns", "start", "end")),
+    ):
+        missing = [k for k in keys if row.get(k) is None]
+        if missing and summary.get("outcome") in (None, "complete"):
+            raise ExportError(f"{path}: sequence record lacks {', '.join(missing)}")
     if summary.get("n_commands") != len(commands):
         raise ExportError(f"{path}: {len(commands)} commands, summary says otherwise")
     return header, commands, summary
@@ -125,14 +212,19 @@ def _read_record(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]], dict
 
 def _check_identity(identity: dict[str, Any], log: Path, rows: int) -> None:
     ended = identity.get("ended")
+    missing = [k for k in REQUIRED_IDENTITY if identity.get(k) is None]
+    if missing:
+        raise ExportError(f"run identity lacks {', '.join(missing)}")
     if identity.get("schema") != IDENTITY_SCHEMA:
         raise ExportError(f"unknown run identity schema {identity.get('schema')!r}")
-    if not ended:
+    if not isinstance(ended, dict) or not {"rows", "log_sha256", "reason"} <= set(ended):
         raise ExportError("the policy run did not close its log")
     if ended["rows"] != rows or ended["log_sha256"] != file_sha256(log):
         raise ExportError("the log is not the file this run closed")
     if identity.get("joint_order") != PHM_JOINT_ORDER:
         raise ExportError("the controller's joint order is not PHM's")
+    if identity["units"] != LOG_UNITS:
+        raise ExportError("the log states other units than this exporter reads")
 
 
 def _check_commands(
@@ -236,8 +328,15 @@ def build_export(
         raise ExportError("no controller tick inside the sequence")
     table = table.slice(int(keep[0]), len(keep))
     tick_ns = tick_ns[keep]
-    if any(table.column("command_stale").to_pylist()):
+    stale = table.column("command_stale") if "command_stale" in table.column_names else None
+    if stale is None or stale.null_count:
+        raise ExportError("log column 'command_stale' is missing or has nulls")
+    if any(stale.to_pylist()):
         raise ExportError("the command stream was lost during the sequence")
+    for name in ("imu_rx_ns", "joint_rx_ns"):
+        age = tick_ns - _int_column(table, name)
+        if age.min() < 0 or age.max() > MAX_GAP_S * 1e9:
+            raise ExportError(f"{name}: the policy read a sample {age.max() / 1e9:.2f} s old")
     arrays = _arrays(table, tick_ns / 1e9)
     delay = _check_commands(seq, start_ns, commands, tick_ns, arrays["cmd"])
 
@@ -245,6 +344,10 @@ def build_export(
     if len(tick_ns) < MIN_TICKS_FRACTION * planned:
         raise ExportError(f"only {len(tick_ns)} of {planned} ticks were logged")
     gaps = np.diff(tick_ns)
+    if gaps.max() > MAX_GAP_S * 1e9:
+        raise ExportError(f"no controller tick for {gaps.max() / 1e9:.2f} s")
+    _check_live(arrays, round(MAX_GAP_S * identity["rate_hz"]))
+    _check_signs_and_units(arrays, np.asarray(identity["default_joint_pos"], dtype=np.float64))
     span_s = float(tick_ns[-1] - tick_ns[0]) / 1e9
     meta = {
         "recording": recording,

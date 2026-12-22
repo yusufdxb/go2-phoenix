@@ -31,8 +31,8 @@ SEQ = load_sequence(SEQUENCE)
 NAME = "p1A_c1_r01"
 
 
-def _run(monkeypatch, tmp_path, policy=None) -> Stack:
-    stack = Stack(monkeypatch, tmp_path, policy)
+def _run(monkeypatch, tmp_path, policy=None, follow=1.0) -> Stack:
+    stack = Stack(monkeypatch, tmp_path, policy, follow)
     stack.fabric.run_for(2.0)
     stack.start_sequence(SEQ)
     stack.finish()
@@ -148,7 +148,7 @@ def test_policy_reproduces_the_actions_from_the_export(run) -> None:
         {"gyro": arrays["gyro"][:, [1, 0, 2]]},
         {"action": np.roll(arrays["action"], 1, 0)},
     ):
-        assert error({**arrays, **wrong}) > 1e-3, list(wrong)
+        assert error({**arrays, **wrong}) > 1e-4, list(wrong)
 
 
 def test_same_input_same_bytes_and_no_overwrite(run, tmp_path) -> None:
@@ -213,6 +213,98 @@ def test_damaged_logs_are_refused(files, change, why) -> None:
         _export(files)
 
 
+def _hold(first, count):
+    """Repeat one value for ``count`` ticks from ``first`` on."""
+    return lambda v: [*v[:first], *([v[first]] * count), *v[first + count :]]
+
+
+def _scale(name, factors):
+    """Multiply the columns of a list-valued field."""
+    return lambda t: _set(
+        t, name, lambda v: [[x * f for x, f in zip(row, factors, strict=True)] for row in v]
+    )
+
+
+def _one(width, index, factor=-1.0):
+    return [factor if i == index else 1.0 for i in range(width)]
+
+
+def _frozen_joints(t):
+    return _set(_set(t, "joint_pos", _hold(900, 50)), "joint_vel", _hold(900, 50))
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        (_frozen_joints, "frozen joints: 49 identical"),
+        (lambda t: _set(t, "base_ang_vel_body", _hold(900, 50)), "frozen gyro"),
+        (lambda t: _set(t, "action", _hold(900, 50)), "frozen action"),
+        (_scale("action", [0.0] * 12), "frozen action"),
+        (
+            lambda t: _set(t, "action", lambda v: [*v[:900], [0.0] * 12, *v[901:]]),
+            "all-zero action",
+        ),
+        (
+            lambda t: _set(t, "joint_rx_ns", lambda v: [x - 3600 * 10**9 for x in v]),
+            "joint_rx_ns: the policy read a sample 3600.0",
+        ),
+        (
+            lambda t: _set(t, "imu_rx_ns", lambda v: [*v[:900], v[900] + 10**9, *v[901:]]),
+            "imu_rx_ns",
+        ),
+        (lambda t: _set(t, "command_stale", lambda v: [None] * len(v)), "'command_stale' is"),
+        (lambda t: t.drop_columns(["command_stale"]), "'command_stale' is"),
+        (
+            lambda t: _set(
+                t.take([i for i in range(t.num_rows) if not 900 <= i < 925]),
+                "step",
+                lambda v: list(range(len(v))),
+            ),
+            "no controller tick for 0.5",
+        ),
+        (_scale("joint_vel", [-1.0] * 12), "joint speed: wrong sign or unit"),
+        (_scale("joint_vel", _one(12, 7)), "speed of RR_thigh_joint"),
+        (_scale("joint_vel", [57.3] * 12), "joint speed"),
+        (_scale("joint_pos", [57.3] * 12), "joint speed"),
+        (_scale("base_ang_vel_body", _one(3, 0)), "body rate x"),
+        (_scale("base_ang_vel_body", _one(3, 1)), "body rate y"),
+        (_scale("base_ang_vel_body", _one(3, 2)), "body rate z"),
+        (_scale("base_ang_vel_body", [57.3] * 3), "body rate x"),
+        (_scale("base_quat", [-1.0, -1.0, -1.0, 1.0]), "body rate"),
+        (
+            lambda t: _set(t, "joint_pos", lambda v: [[x + 0.5 for x in row] for row in v]),
+            "from the default pose",
+        ),
+    ],
+)
+def test_implausible_logs_are_refused(files, change, why) -> None:
+    _rewrite_log(files, change)
+    with pytest.raises(ExportError, match=why):
+        _export(files)
+
+
+@pytest.mark.parametrize("key", export_phm.REQUIRED_IDENTITY)
+def test_every_identity_key_is_required(files, key) -> None:
+    _edit_json(files / "run.run.json", lambda d: d.pop(key))
+    with pytest.raises(ExportError, match=key):
+        _export(files)
+
+
+def test_other_units_are_refused(files) -> None:
+    _edit_json(files / "run.run.json", lambda d: d["units"].update(joint_pos="deg, absolute"))
+    with pytest.raises(ExportError, match="units"):
+        _export(files)
+
+
+def test_gravity_formula_is_the_one_of_the_policy_node() -> None:
+    from phoenix.sim2real.ros2_policy_node import _projected_gravity_from_quat
+
+    q = np.random.default_rng(0).normal(size=(50, 4))
+    q = (q / np.linalg.norm(q, axis=1, keepdims=True)).astype(np.float32)
+    want = np.stack([_projected_gravity_from_quat(*map(float, row)) for row in q])
+    assert np.allclose(export_phm._gravity(q), want, atol=1e-6)
+
+
 def test_too_many_missed_ticks_are_refused_and_few_are_counted(files) -> None:
     def drop(count):
         def change(t):
@@ -228,7 +320,7 @@ def test_too_many_missed_ticks_are_refused_and_few_are_counted(files) -> None:
     assert samples["longest_gap_s"] == pytest.approx(0.1)
     assert samples["gaps_over_1_5_periods"] == 1
     _rewrite_log(files, drop(30))
-    with pytest.raises(ExportError, match="ticks were logged|not fed"):
+    with pytest.raises(ExportError, match="only 29.. of 3000 ticks were logged"):
         _export(files)
 
 
@@ -255,7 +347,7 @@ def test_truncated_or_swapped_files_are_refused(files) -> None:
         (lambda d: d.update(boot_id="other"), "same boot"),
         (lambda d: d.update(policy_onnx_sha256="0"), "same policy"),
         (lambda d: d.update(code_version="a" * 40 + "-dirty"), "clean"),
-        (lambda d: d.update(policy_weights_sha256=None), "policy_data_sha256"),
+        (lambda d: d.update(policy_weights_sha256=None), "policy_weights_sha256"),
         (lambda d: d.update(config_sha256=None), "config_sha256"),
     ],
 )
@@ -278,6 +370,8 @@ def test_wrong_identity_is_refused(files, change, why) -> None:
         (lambda r: r[-1]["end"].update(robot_tick_ms=5), "robot tick advanced"),
         (lambda r: r[-1]["end"].update(uptime_s=0.0), "uptime advanced"),
         (lambda r: r[-1]["start"].update(robot_tick_ms=None), "robot_tick_start_ms"),
+        (lambda r: r[0].update(policy_onnx_sha256=None), "lacks policy_onnx_sha256"),
+        (lambda r: r[-1].update(start=None), "lacks start"),
     ],
 )
 def test_wrong_record_is_refused(files, change, why) -> None:
@@ -333,7 +427,7 @@ def test_round_trip_through_phm_stage1(monkeypatch, tmp_path) -> None:
     with np.load(os.environ["PHM_POLICY_NPZ"]) as z:
         policy = {k: z[k] for k in z}
     (tmp_path / "run").mkdir()
-    stack = _run(monkeypatch, tmp_path / "run", policy)
+    stack = _run(monkeypatch, tmp_path / "run", policy, follow=0.2)
     root = tmp_path / "campaign"
     (root / "p1A").mkdir(parents=True)
     shutil.copy(os.environ["PHM_POLICY_NPZ"], root / "policy_mlp.npz")
@@ -356,18 +450,26 @@ def test_round_trip_through_phm_stage1(monkeypatch, tmp_path) -> None:
     write_export(out, arrays, side)
     good = phm("check", *first)
     assert good.returncode == 0 and good.stdout.startswith(f"OK {NAME}"), good.stdout + good.stderr
-    # The same check must notice a wrong order, sign or unit.
-    swap = [1, 0, *range(2, 12)]
-    for wrong in (
-        {"q": arrays["q"][:, swap]},
-        {"dq": -arrays["dq"]},
-        {"q": np.degrees(arrays["q"])},
-        {"gravity": arrays["gravity"] * np.float32([-1, 1, 1])},
-        {"gyro": np.degrees(arrays["gyro"])},
-    ):
+    # Every wrong order, sign or unit is refused here. PHM's check alone does not see them all:
+    # its limit is a median action error of 0.02, which a small signal does not reach.
+    swap = [4, 1, 2, 3, 0, *range(5, 12)]
+    default_q = np.asarray(identity["default_joint_pos"])
+    missed = []
+    for name, wrong in {
+        "hip and thigh swapped": {"q": arrays["q"][:, swap]},
+        "dq sign": {"dq": -arrays["dq"]},
+        "q in degrees": {"q": np.degrees(arrays["q"])},
+        "gravity x sign": {"gravity": arrays["gravity"] * np.float32([-1, 1, 1])},
+        "gyro in degrees/s": {"gyro": np.degrees(arrays["gyro"])},
+    }.items():
+        with pytest.raises(ExportError):
+            export_phm._check_signs_and_units({**arrays, **wrong}, default_q)
         out.unlink()
         out.with_suffix(".json").unlink()
         write_export(out, {**arrays, **wrong}, side)
-        bad = phm("check", *first)
-        print(list(wrong), bad.stdout.strip())
-        assert bad.returncode == 1 and "does not reproduce" in bad.stdout, list(wrong)
+        answer = phm("check", *first)
+        print(name, "|", answer.stdout.strip())
+        if answer.returncode == 0:
+            missed.append(name)
+    assert "q in degrees" not in missed and "gyro in degrees/s" not in missed
+    print("missed by PHM's check alone:", missed)

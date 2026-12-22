@@ -56,8 +56,8 @@ class Envelope:
 #: Keyed by the sha256 of policy.onnx. No lateral, backward, clockwise or combined motion.
 VALIDATED_ENVELOPES = {
     "6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32": Envelope(
-        evidence="EVIDENCE.md 2026-10-07 (0.3 m/s for 4 s; 0.5 rad/s for 3 s) and "
-        "docs/evidence/2026-10-20_abc_hardware arm A (0.3 m/s for 4 s, n = 4)",
+        evidence="0.3 m/s for 4 s: EVIDENCE.md 2026-10-07 (n = 1) and arm A of "
+        "docs/evidence/2026-10-20_abc_hardware (n = 4). 0.5 rad/s for 3 s: n = 2, 2026-10-07",
         max_vx=0.3,
         max_wz=0.5,
         max_walk_s=4.6,
@@ -244,8 +244,8 @@ MEASURED_TRACKING = Tracking(0.677, 0.214, 1.48)
 PLANNED_FORWARD = (0.55, 0.85)
 PLANNED_YAW = tuple(i / 20 for i in range(2, 22))
 PLANNED_DRIFT_DEG = (-3.0, 0.0, 3.0)
-#: Half the body diagonal (0.70 m x 0.31 m), a judged allowance for stepping sideways while turning
-#: in place (not measured), and a judged clear strip beyond the body.
+#: Half the body diagonal (0.70 m x 0.31 m), a judged allowance per turn for stepping sideways
+#: while turning in place (never measured), and a judged clear strip beyond the body.
 BODY_RADIUS_M = 0.38
 TURN_SHIFT_M = 0.20
 CLEARANCE_M = 0.50
@@ -285,8 +285,10 @@ def planned_box(seq: CommandSequence) -> Box:
 
 
 def required_floor(seq: CommandSequence) -> Box:
-    """Clear floor for one run, relative to the start mark."""
-    return planned_box(seq).grown(BODY_RADIUS_M + TURN_SHIFT_M + CLEARANCE_M)
+    """Clear floor for one run, relative to the start mark. Every turn may shift the robot
+    in the same direction, so the allowance adds up."""
+    turns = sum(1 for a, b in itertools.pairwise(seq.rows) if b.wz and not a.wz)
+    return planned_box(seq).grown(BODY_RADIUS_M + turns * TURN_SHIFT_M + CLEARANCE_M)
 
 
 def describe(seq: CommandSequence) -> dict[str, Any]:
@@ -322,11 +324,15 @@ class Limits:
     lowstate_stale_s: float = 0.2
     policy_silent_s: float = 0.2
     tick_gap_s: float = 0.1  # a longer stall would make the command jump
-    battery_floor_pct: float = 30.0  # the floor of the 2026-10-20 trial
-    tilt_abort_deg: float = 25.0  # PHM protocol; the policy node's own abort stays in place
-    # Judgement, not a datasheet value: confirm before the first run.
+    # The next four are the operational limits of the 2026-10-20 trial (its PREREGISTRATION.md,
+    # Amendment 1). None is a manufacturer value. The trial waited for 1 s; this does not.
+    battery_floor_pct: float = 30.0
+    motor_abort_c: float = 60.0
+    tilt_abort_deg: float = 22.9  # 0.40 rad, there per axis, here for the whole tilt
+    # No source: a choice that can only refuse a start.
     motor_start_c: float = 50.0
-    motor_abort_c: float = 65.0
+    # Outside this a motor temperature is a missing reading, not a cold or hot motor. A choice.
+    motor_plausible_c: tuple[float, float] = (5.0, 120.0)
 
 
 @dataclass(frozen=True)
@@ -336,11 +342,11 @@ class Health:
     estop_value: bool | None = None
     estop_age_s: float | None = None
     lowstate_age_s: float | None = None
-    policy_age_s: float | None = None  # since the last joint target of the policy node
+    policy_age_s: float | None = None  # since the expected policy last ran on fresh sensors
     battery_pct: float | None = None
-    max_motor_c: float | None = None
+    motors_c: tuple[float, ...] | None = None  # all twelve
     tilt_deg: float | None = None
-    cmd_vel_publishers: int = 1  # including this one
+    other_cmd_vel_publishers: int = 0
 
 
 def health_problem(h: Health, lim: Limits, *, starting: bool = False) -> str | None:
@@ -355,15 +361,19 @@ def health_problem(h: Health, lim: Limits, *, starting: bool = False) -> str | N
         return "deadman_released"
     if stale(h.lowstate_age_s, lim.lowstate_stale_s):
         return "lowstate_stale"
-    if stale(h.policy_age_s, lim.policy_silent_s):
-        return "policy_silent"
-    if h.cmd_vel_publishers != 1:
+    if h.other_cmd_vel_publishers != 0:
         return "other_cmd_vel_publisher"
-    if h.battery_pct is None or not h.battery_pct > lim.battery_floor_pct:
+    if stale(h.policy_age_s, lim.policy_silent_s):
+        return "policy_not_in_control"
+    # 0 % and 0 C are what a missing battery or motor record reads as.
+    if h.battery_pct is None or not 0.0 < h.battery_pct <= 100.0:
+        return "battery_unreadable"
+    if not h.battery_pct > lim.battery_floor_pct:
         return "battery_low"
-    if h.max_motor_c is None or not h.max_motor_c < (
-        lim.motor_start_c if starting else lim.motor_abort_c
-    ):
+    low, high = lim.motor_plausible_c
+    if h.motors_c is None or len(h.motors_c) != 12 or not all(low < c < high for c in h.motors_c):
+        return "motor_temperature_unreadable"
+    if not max(h.motors_c) < (lim.motor_start_c if starting else lim.motor_abort_c):
         return "motor_hot"
     if h.tilt_deg is None or not h.tilt_deg <= lim.tilt_abort_deg:
         return "tilt"
@@ -395,6 +405,7 @@ def static_problems(
     today: str,
     identity: dict[str, Any],
     preflight: dict[str, Any],
+    config_sha256: str,
     boot_id: str | None,
     now_ns: int,
 ) -> list[str]:
@@ -422,6 +433,10 @@ def static_problems(
             bad.append(f"the {what} record is from another boot")
     if identity.get("policy_onnx_sha256") != seq.policy_onnx_sha256:
         bad.append("the policy in control is not the one the sequence was validated for")
+    if identity.get("config_sha256") != config_sha256:
+        bad.append("the policy node runs another deploy config than the one given")
+    if preflight.get("deploy_cfg_sha256") != config_sha256:
+        bad.append("the preflight checked another deploy config")
     if identity.get("ended"):
         bad.append("the policy run has already ended")
     age = _age_s(preflight.get("t_mono_ns"), now_ns)
@@ -465,11 +480,20 @@ class Command:
 HOLD_S = 1.0  # deadman held and all checks good, continuously, before the start
 START_DEADLINE_S = 15.0
 ZEROS_S = 1.0
-EXIT_CODES = {"complete": 0, "interrupted": 3, "late_start": 5}  # any other outcome: 2
+EXIT_CODES = {
+    "complete": 0,
+    "interrupted": 3,
+    "parent_gone": 3,
+    "late_start": 5,
+}  # any other outcome: 2
 
 
 class SequenceRunner:
-    """Plays a sequence once. Any problem ends it at a zero command, and it never resumes."""
+    """Plays a sequence once. Any problem ends its motion for good.
+
+    Afterwards it keeps publishing zero until the deadman is released or the policy is gone, so
+    that another player cannot take over from a robot that is still under policy control. After
+    a signal it stops publishing after one second."""
 
     def __init__(
         self,
@@ -486,8 +510,10 @@ class SequenceRunner:
         self._last_tick_ns: int | None = None
         self._finish_ns: int | None = None
         self._estop_seen = False
+        self._leave = False
         self.started_ns: int | None = None
         self.outcome: str | None = None
+        self.released = False
         self.waiting_for: str | None = None
         self.done = False
 
@@ -501,8 +527,10 @@ class SequenceRunner:
         """Every deadman message, so a release shorter than one tick is not missed."""
         self._estop_seen = self._estop_seen or bool(value)
 
-    def interrupt(self, now_ns: int) -> None:
-        self._stop("interrupted", now_ns)
+    def interrupt(self, now_ns: int, outcome: str = "interrupted") -> None:
+        """End now, whatever the deadman does. A later call changes nothing."""
+        self._leave = True
+        self._stop(outcome, now_ns)
 
     def _stop(self, outcome: str, now_ns: int) -> None:
         if self.outcome is not None:
@@ -536,7 +564,13 @@ class SequenceRunner:
                 return Command(vx, vy, wz, mode, t)
         if self._finish_ns is None:
             return None
-        if now_ns >= self._finish_ns:
+        self.released = (
+            self.released
+            or released
+            or health_problem(health, self.limits) in ("deadman_released", "estop_stale")
+        )
+        gone = health.policy_age_s is None or health.policy_age_s > self.limits.policy_silent_s
+        if now_ns >= self._finish_ns and (self._leave or self.released or gone):
             self.done = True
         # The last message is a zero as well.
         return Command(0.0, 0.0, 0.0, "final_zeros" if self.outcome == "complete" else "abort")
@@ -552,7 +586,9 @@ class SequenceRunner:
         elif self._good_since_ns is None:
             self._good_since_ns = now_ns
         left = (self._policy_deadline_ns - now_ns) / _NS
-        if now_ns - self._node_start_ns > START_DEADLINE_S * _NS:
+        if self.waiting_for == "other_cmd_vel_publisher":
+            self._stop("other_cmd_vel_publisher", now_ns)  # someone else drives: do not wait
+        elif now_ns - self._node_start_ns > START_DEADLINE_S * _NS:
             self._stop("late_start", now_ns)
         elif left < self.seq.duration_s + WINDOW_MARGIN_S:
             self._stop("policy_window_too_short", now_ns)

@@ -61,6 +61,7 @@ topics:
   joint_states: "/joint_states"
   cmd_vel: "/cmd_vel"
   joint_command: "/joint_group_position_controller/command"
+  policy_state: "/phoenix/policy_state"
 
 safety:
   emergency_stop_topic: "/phoenix/estop"

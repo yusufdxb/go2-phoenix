@@ -38,6 +38,7 @@ def stack(run, policy):
             outputs=list(outputs),
             at=at,
             duration=duration,
+            lowstate_readers=2,  # state bridge and motor bridge
             **scenario,
         )
 
@@ -126,6 +127,7 @@ def test_second_bridge_ends_in_hold(run, policy) -> None:
     bridge = ["lowcmd_bridge_node", "--config", policy[1]]
     seen = run(
         {"bridge": bridge, "second": bridge},
+        lowstate_readers=2,
         inputs=["lowstate", "target", "estop"],
         outputs=["lowcmd"],
         at=AT,

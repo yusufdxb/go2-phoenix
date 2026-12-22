@@ -9,7 +9,8 @@ Release-style summary of past Phoenix milestones.
 - Policy node: `/cmd_vel` now times out to zero (0.5 s) and is clipped; before, the last command
   was kept if its publisher died.
 - Log: four timing columns and a `.run.json`; `real_world/export_phm.py` writes PHM's format.
-- [docs/phm_stage1_recording.md](phm_stage1_recording.md)
+- Policy node: a second `/cmd_vel` publisher latches `cmd_vel_contention`; `/phoenix/policy_state` reports each policy step.
+- [docs/phm_stage1_recording.md](phm_stage1_recording.md), with smaller sequences compared and one drafted, not adopted.
 
 ## 2026-12-21: safety timeouts no longer depend on the wall clock
 
