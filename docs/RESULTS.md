@@ -55,8 +55,4 @@ Three on-screen texts need correcting:
   number. The MuJoCo replay without joint friction gives 66 of 86 degrees (76%); the
   robot reached about 18 (20%).
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="640">
-  </a>
-</p>
+*Video being recut.*
