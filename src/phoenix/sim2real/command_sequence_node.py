@@ -49,6 +49,7 @@ from .command_sequence import (
     policy_window_left_s,
     static_problems,
 )
+from .liveness import NodeLiveness
 from .steady_timer import SteadyTimer
 
 RECORD_SCHEMA = "phoenix-sequence-record/1"
@@ -117,30 +118,34 @@ class SequenceNode:
         self._policy_run_id = policy_run_id
         self._policy: tuple[int, int] | None = None  # step, receipt
         self._up_ns = time.monotonic_ns()
+        self._liveness = NodeLiveness(self.runner.limits.tick_gap_s)
         self._start: dict[str, Any] | None = None
         self._end: dict[str, Any] | None = None
 
         self.node = Node("phoenix_command_sequence")
         qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.node.create_subscription(Bool, topics["estop"], self._on_estop, qos)
-        self.node.create_subscription(LowState, "/lowstate", self._on_lowstate, qos)
-        self.node.create_subscription(Int64MultiArray, topics["policy_state"], self._on_policy, qos)
+        newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.node.create_subscription(LowState, "/lowstate", self._on_lowstate, newest)
+        self.node.create_subscription(
+            Int64MultiArray, topics["policy_state"], self._on_policy, newest
+        )
         self._qos = qos
         self._pub = None  # not before the graph shows that nobody else publishes
         self._timer = SteadyTimer(self.node, 1.0 / RATE_HZ, self.tick)
 
     def _on_estop(self, msg) -> None:
-        self._estop = (bool(msg.data), time.monotonic_ns())
+        self._estop = (bool(msg.data), self._liveness.arrival_ns())
         self.runner.on_estop(bool(msg.data))
 
     def _on_lowstate(self, msg) -> None:
-        self._lowstate = (msg, time.monotonic_ns())
+        self._lowstate = (msg, self._liveness.arrival_ns())
 
     def _on_policy(self, msg) -> None:
         run_id, step = msg.data
         # Another run, or one that repeats itself, is not evidence that this policy is running.
         if run_id == self._policy_run_id and (self._policy is None or step > self._policy[0]):
-            self._policy = (step, time.monotonic_ns())
+            self._policy = (step, self._liveness.arrival_ns())
 
     def power_state(self) -> dict[str, Any]:
         """Which boot this is and how long computer and robot have been up."""
@@ -174,6 +179,7 @@ class SequenceNode:
         self._pub.publish(msg)
 
     def tick(self) -> None:
+        self._liveness.tick()
         now = time.monotonic_ns()
         health = self.health(now)
         if self._pub is None and health.other_cmd_vel_publishers == 0:
@@ -186,6 +192,9 @@ class SequenceNode:
         if self._end is None and self._start is not None and self.runner.outcome is not None:
             self._end = self.power_state()
         if cmd is not None:
+            if time.monotonic_ns() - now > self.runner.limits.tick_gap_s * 1e9:
+                self.runner.stalled(now)  # frozen since this tick began
+                cmd = Command(0.0, 0.0, 0.0, "abort")
             self._publish(cmd.values)
             self.record.command(now, cmd, health)
 

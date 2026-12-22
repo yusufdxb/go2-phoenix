@@ -25,6 +25,8 @@ Safety:
   would be mixed, and neither could stop the robot.
 * ``/phoenix/policy_state`` (std_msgs/Int64MultiArray: run id, step) is published only on
   ticks on which the policy ran on fresh sensors.
+* If this process did not run for longer than ``safety.sensor_timeout_s``, it latches
+  ``node_frozen`` and sends nothing: queued sensor data and deadman messages are old.
 * Attitude abort (pitch/roll) and NaN-in-joint-state abort; same latch path
   as an external estop — node stops publishing policy actions and holds
   the default stand pose.
@@ -52,6 +54,7 @@ from phoenix.real_world.failure_detector import FailureThresholds
 from phoenix.real_world.run_identity import policy_run_identity
 from phoenix.real_world.trajectory_logger import TrajectoryLogger, TrajectoryStep
 
+from .liveness import NodeLiveness
 from .mode_switch import ModeSwitchCfg, State, initial_state
 from .mode_switch import step as mode_step
 from .observation import JointOrder, ObservationBuilder
@@ -261,6 +264,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self._started_ns = time.monotonic_ns()
         self._step_idx = 0
 
+        # When the callbacks ran, for the log. Safety uses the times below.
+        self._imu_rx_ns: int | None = None
+        self._joint_rx_ns: int | None = None
+
         # Freshness bookkeeping for the fail-closed estop / sensor watchdogs.
         self._latest_imu_ns: int | None = None
         self._latest_joint_state_ns: int | None = None
@@ -288,31 +295,54 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         self.node.create_subscription(Imu, topics["imu"], self._on_imu, qos)
         self.node.create_subscription(JointState, topics["joint_states"], self._on_joint_state, qos)
         self.node.create_subscription(Twist, topics["cmd_vel"], self._on_cmd_vel, qos)
+        # Deeper than the others: a short "stop" must not be overwritten by the next "held".
         self.node.create_subscription(
-            Bool, cfg["safety"]["emergency_stop_topic"], self._on_estop, qos
+            Bool,
+            cfg["safety"]["emergency_stop_topic"],
+            self._on_estop,
+            QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
         )
         self.cmd_pub = self.node.create_publisher(Float64MultiArray, topics["joint_command"], qos)
 
+        self._liveness = NodeLiveness(self.sensor_timeout_s)
         self._timer = SteadyTimer(self.node, 1.0 / self.rate_hz, self._control_step)
 
+    def _still_running(self) -> bool:
+        """False, and latched, if this process was away for longer than a sensor may be."""
+        if self._liveness.running():
+            return True
+        if not self._estopped:
+            logger.error("this node did not run for %.2f s", self._liveness.away_s)
+            self._latch_abort("node_frozen")
+        return False
+
     def _on_imu(self, msg):
+        if not self._still_running():
+            return
         self._latest_imu = msg
-        self._latest_imu_ns = time.monotonic_ns()
+        self._latest_imu_ns = self._liveness.arrival_ns()
+        self._imu_rx_ns = time.monotonic_ns()
         self._seen_imu = True
 
     def _on_joint_state(self, msg):
+        if not self._still_running():
+            return
         self._latest_joint_state = msg
-        self._latest_joint_state_ns = time.monotonic_ns()
+        self._latest_joint_state_ns = self._liveness.arrival_ns()
+        self._joint_rx_ns = time.monotonic_ns()
         self._seen_joint_state = True
 
     def _on_cmd_vel(self, msg):
+        if not self._still_running():
+            return
         self._velocity_command = bounded_velocity_command(
             [msg.linear.x, msg.linear.y, msg.angular.z], self.max_command
         )
-        self._cmd_vel_ns = time.monotonic_ns()
+        self._cmd_vel_ns = self._liveness.arrival_ns()
 
     def _on_estop(self, msg):
-        self._latest_estop_ns = time.monotonic_ns()
+        self._still_running()
+        self._latest_estop_ns = self._liveness.arrival_ns()
         self._latest_estop_value = bool(msg.data)
         self._seen_estop = True
         if msg.data and not self._estopped:
@@ -349,6 +379,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
         )
 
     def _control_step(self):
+        self._still_running()
+        self._liveness.tick()
         now_ns = time.monotonic_ns()
         elapsed_s = time.monotonic() - self._started_at
 
@@ -473,6 +505,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
 
         msg = self._float_msg()
         msg.data = target.astype(np.float64).tolist()
+        if not self._still_running():  # frozen since this step began: the target is old
+            return
         self.cmd_pub.publish(msg)
         state = self._state_msg()
         state.data = [self._started_ns, self._step_idx]
@@ -509,8 +543,8 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
                 failure_flag=False,
                 failure_mode=None,
                 t_mono_ns=now_ns,
-                imu_rx_ns=self._latest_imu_ns,
-                joint_rx_ns=self._latest_joint_state_ns,
+                imu_rx_ns=self._imu_rx_ns,
+                joint_rx_ns=self._joint_rx_ns,
                 command_stale=self._command_stale,
             )
         )

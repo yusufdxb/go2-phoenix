@@ -7,7 +7,7 @@ processes; the policy network is a constant. ``pytest -m ros``.
 from __future__ import annotations
 
 import json
-from signal import SIGKILL, SIGTERM
+from signal import SIGKILL, SIGSTOP, SIGTERM
 
 import pytest
 
@@ -81,3 +81,10 @@ def test_a_killed_player_stops_the_walk(play, tmp_path, number) -> None:
     if number == SIGTERM:
         last = json.loads((tmp_path / "record.jsonl").read_text().splitlines()[-1])
         assert last["outcome"] == "interrupted"
+
+
+def test_a_frozen_player_does_not_walk_on(play, tmp_path) -> None:
+    seen = play(signals=[("player", SIGSTOP)], resume_after=1.0)
+    assert not any(speeds(seen, AT + 0.95))
+    lines = (tmp_path / "record.jsonl").read_text().splitlines()
+    assert json.loads(lines[-1])["phase"] == "abort"

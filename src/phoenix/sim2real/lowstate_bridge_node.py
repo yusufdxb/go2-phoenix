@@ -30,6 +30,9 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, JointState
 from unitree_go.msg import LowState
 
+from phoenix.sim2real.liveness import NodeLiveness
+from phoenix.sim2real.steady_timer import SteadyTimer
+
 # Unitree motor indices 0..11 map to these joint names. Matches the
 # convention used in the repo's URDF and ``deploy.yaml:joint_order``.
 MOTOR_NAMES: tuple[str, ...] = (
@@ -48,6 +51,10 @@ MOTOR_NAMES: tuple[str, ...] = (
 )
 
 
+#: The policy node calls a sensor stale after the same time (safety.sensor_timeout_s).
+MAX_AWAY_S = 0.2
+
+
 class LowStateBridge(Node):
     def __init__(self) -> None:
         super().__init__("phoenix_lowstate_bridge")
@@ -60,11 +67,25 @@ class LowStateBridge(Node):
 
         self._js_pub = self.create_publisher(JointState, "/joint_states", qos)
         self._imu_pub = self.create_publisher(Imu, "/imu/data", qos)
-        self._sub = self.create_subscription(LowState, "/lowstate", self._on_state, qos)
+        newest = QoSProfile(
+            reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=1
+        )
+        self._liveness = NodeLiveness(MAX_AWAY_S)
+        self._reported = False
+        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
+        self._sub = self.create_subscription(LowState, "/lowstate", self._on_state, newest)
 
         self.get_logger().info("lowstate bridge up: /lowstate → /joint_states + /imu/data")
 
     def _on_state(self, msg: LowState) -> None:
+        if not self._liveness.running():
+            # Queued states would go out as new ones. Silence is what the policy node checks.
+            if not self._reported:
+                self._reported = True
+                self.get_logger().error(
+                    f"this node did not run for {self._liveness.away_s:.2f} s: silent until restarted"
+                )
+            return
         now = self.get_clock().now().to_msg()
 
         js = JointState()

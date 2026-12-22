@@ -41,6 +41,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Joy
 from std_msgs.msg import Bool
 
+from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.safety import deadman_should_estop
 from phoenix.sim2real.steady_timer import SteadyTimer
 
@@ -59,6 +60,7 @@ class DeadmanNode(Node):
 
         self._last_joy_time_ns: int | None = None
         self._button_held: bool = False
+        self._reported = False
 
         qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -66,8 +68,14 @@ class DeadmanNode(Node):
             depth=10,
         )
 
-        self._sub = self.create_subscription(Joy, "/joy", self._on_joy, qos)
+        newest = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=1
+        )
+        self._sub = self.create_subscription(Joy, "/joy", self._on_joy, newest)
         self._pub = self.create_publisher(Bool, estop_topic, qos)
+        # Ticks faster than it publishes, so that a message is never taken for much older.
+        self._liveness = NodeLiveness(joy_timeout_s)
+        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
@@ -76,7 +84,7 @@ class DeadmanNode(Node):
         )
 
     def _on_joy(self, msg: Joy) -> None:
-        self._last_joy_time_ns = time.monotonic_ns()
+        self._last_joy_time_ns = self._liveness.arrival_ns()
         if self._button_index < len(msg.buttons):
             self._button_held = bool(msg.buttons[self._button_index])
         else:
@@ -84,6 +92,7 @@ class DeadmanNode(Node):
             self._button_held = False
 
     def _tick(self) -> None:
+        self._liveness.running()  # before anything else, whatever the button says
         now_ns = time.monotonic_ns()
         estopped = deadman_should_estop(
             last_input_ns=self._last_joy_time_ns,
@@ -92,7 +101,14 @@ class DeadmanNode(Node):
             timeout_s=self._joy_timeout_s,
         )
         msg = Bool()
-        msg.data = bool(estopped)
+        # After a freeze the button is unknown, also when its queued messages say "held". This
+        # is final: whoever listens has latched, or must.
+        msg.data = bool(estopped) or not self._liveness.running()
+        if self._liveness.away_s is not None and not self._reported:
+            self._reported = True
+            self.get_logger().error(
+                f"this node did not run for {self._liveness.away_s:.2f} s: stop until restarted"
+            )
         self._pub.publish(msg)
 
 
