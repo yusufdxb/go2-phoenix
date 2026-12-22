@@ -100,6 +100,7 @@ def main(
     add=(),
     signals=(),
     resume_after=None,
+    lowstate_readers=1,
 ):
     """Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
@@ -132,11 +133,14 @@ def main(
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
 
-    # The bridge latches hold if /lowstate arrives before the first deadman message.
+    # The bridge latches hold if /lowstate arrives before the first deadman message, so the
+    # robot stays silent until every reader of its state is up and has heard the deadman.
     late = [f for f in feeds if f.name == "lowstate"]
     feeds[:] = [f for f in feeds if f.name != "lowstate"]
     spin_until(
-        time.monotonic() + 40.0, lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
+        time.monotonic() + 40.0,
+        lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
+        and all(f.pub.get_subscription_count() >= lowstate_readers for f in late),
     )
     spin_until(time.monotonic() + 1.5)
     feeds += late
