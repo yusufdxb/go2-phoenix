@@ -45,9 +45,13 @@ jobs:
         run: pytest tests -m "not sim and not ros" --cov=src/phoenix --cov-report=term-missing
 
   ros:
-    name: Clock steps in real ROS 2 processes (FastDDS, CycloneDDS)
+    name: Faults and clock steps in real ROS 2 processes (${{ matrix.rmw }})
     runs-on: ubuntu-22.04
     needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        rmw: [rmw_fastrtps_cpp, rmw_cyclonedds_cpp]
     container:
       image: ros:humble-ros-base
     steps:
@@ -73,4 +77,4 @@ jobs:
         run: |
           . /opt/ros/humble/setup.sh
           . /unitree/install/setup.sh
-          PYTHONPATH="$PWD/src:$PYTHONPATH" python3 -m pytest tests/ros -m ros -v
+          PYTHONPATH="$PWD/src:$PYTHONPATH" python3 -m pytest tests/ros -m ros -v -k ${{ matrix.rmw }}

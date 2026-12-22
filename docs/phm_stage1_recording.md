@@ -51,7 +51,7 @@ too little, the walks do not fold back on each other.
 
 The last row adds 0.38 m for half the body, 0.20 m for each of the four turns, because the robot may step sideways while it
 turns, and 0.50 m clear. From the start mark, facing ahead: 5.04 m ahead, 1.87 m behind, 3.75 m left, 1.78 m right. The 0.20 m
-and 0.50 m are judgement. The sideways step was never measured and accounts for 1.6 m of each side; measuring it on the first
+and 0.50 m are judgement. The sideways step was never measured and accounts for 1.6 m of the length and of the width; measuring it on the first
 single turn is the cheapest way to a smaller floor.
 
 ### Smaller sequences

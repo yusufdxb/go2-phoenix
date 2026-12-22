@@ -111,8 +111,13 @@ def main(
     resume_after=None,
     lowstate_readers=1,
     wait_for_motion=False,
+    deadman_first=False,
 ):
-    """Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
+    """If a deadman node is under test, it has to report a held button before anything else is
+    started: until it hears the remote it says stop, and the bridge and the policy node obey for
+    good. This process then prints a line, and reads the process ids for ``signals`` from stdin.
+
+    Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
     appear, and ``signals`` [(pid, signal)] are sent. Stopped processes continue after
     ``resume_after`` seconds."""
@@ -142,6 +147,20 @@ def main(
                     f.pub.publish(f.msg)
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
+
+    if deadman_first:
+        held = []
+        waiting = node.create_subscription(
+            Bool, "/phoenix/estop", lambda m: held.append(m.data), qos
+        )
+        spin_until(time.monotonic() + 40.0, lambda: len(held) >= 5 and not any(held[-5:]))
+        if not held or any(held[-5:]):
+            print("the deadman never reported a held button", file=sys.stderr)
+            sys.exit(3)
+        node.destroy_subscription(waiting)
+        print("deadman held", flush=True)
+        pids = json.loads(sys.stdin.readline())
+        signals = [(pids[name], number) for name, number in signals]
 
     # The bridge latches hold if /lowstate arrives before the first deadman message, so the
     # robot stays silent until every reader of its state is up and has heard the deadman.
