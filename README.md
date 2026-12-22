@@ -1,88 +1,101 @@
-<div align="center">
-
 # go2-phoenix
 
 [![CI](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml/badge.svg)](https://github.com/yusufdxb/go2-phoenix/actions/workflows/ci.yml)
-&nbsp;![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-&nbsp;![Robot](https://img.shields.io/badge/robot-Unitree%20GO2-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-</div>
+Sim-to-real walking for the Unitree GO2: train a policy in simulation, run it on the robot, measure where it falls short, and fine-tune it with joint friction in the simulator.
 
-Sim-to-real locomotion for the Unitree GO2: train a walking policy in simulation, export it to ONNX behind a parity check, and deploy it to the real robot through a ROS 2 node with a fail-closed safety layer. It also measures the joint friction the simulator missed and retrains against it.
+**Told to walk 1.20 m, the original policy covered 0.81 m. Two policies fine-tuned from it with randomized joint friction covered 1.19 m and 1.24 m: in this trial, that fine-tuning closed the gap.**
 
-**Walking error cut from 32% to under 1% on the real robot.**
+| Policy | Walked, mean of 4 | Share of command | Heading drift |
+|---|---|---|---|
+| A: original, no joint friction in training | 0.81 m | 68 % | 1.5 deg |
+| B: fine-tuned, friction around the values measured on the robot | 1.19 m | 99 % | 1.4 deg |
+| C: fine-tuned, broad friction range, measured values not used | 1.24 m | 103 % | 0.2 deg |
 
-Preregistered on-robot trial. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. A second retrain with broad friction randomization averaged 1.24 m.
+Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balanced order. Distances are by tape, which resolves about 1.3 cm, or 1.1 % of 1.20 m. B and C each differ from A with exact permutation p = 0.029, the smallest value four against four can give. [Protocol, every reading, deviations](docs/evidence/2026-10-20_abc_hardware/README.md).
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="700">
-  </a>
-</p>
+**Not shown:** that friction is what made the difference. B and C had 1,000 more training iterations than A, and the control arm, the same fine-tuning without friction, was not run. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
-## What it does
+<img src="docs/evidence/2026-10-20_abc_hardware/compare/forward.png" alt="Distance walked as a fraction of the command for all 12 walks. By tape: policy A at about 0.68, B at about 0.99, C at about 1.03. Leg odometry reads lower for every policy." width="560">
 
-- Trains a locomotion policy in Isaac Lab and exports it to ONNX, checked against the torch model before deploy.
-- Runs the policy on the robot through a ROS 2 node whose safety layer fails closed on a stale e-stop or sensor.
-- Measures joint friction on the hung robot and replays walks in MuJoCo to explain the sim-to-real gap.
-- Retrains with friction randomization and compares the result on the robot.
+*All 12 walks. Filled marks are the tape, open marks the robot's own leg odometry, which reads about 14 % short.*
 
-## Results
+[Video, 25 s](https://youtu.be/eCzeuW2WKgY): the original policy's first steps on a free floor, filmed before the trial. The retrained policies are not in it. Getting up and sitting down are scripted motions, although the on-screen text credits the policy.
 
-| Measure | Value | Basis |
-|---|---|---|
-| Walking error, original policy | 32% | 4 walks, tape |
-| Walking error, friction-aware retrain | under 1% | 4 walks, tape |
-| Walking error, broad-friction retrain | 3% overshoot | 4 walks, tape |
-| Permutation p, each retrain against original | 0.029 | Both retrains |
-| Static friction, calves | 0.42 to 0.96 N m | Hung robot probe |
-| ONNX parity drift, walked policies | 1.2e-06 to 1.7e-06 | Tolerance 1e-5 |
-| Unit tests passing in CI | 510 | Torch-free, ROS-free |
+## How the friction was found
 
-## Quick start
+1. **The gap.** In the first walks, on 7 October, policy A covered 0.71 m of 1.20 m and turned about 18 of 86 degrees. The same commands in MuJoCo, without joint friction, gave 1.06 m and 66 degrees ([replay table](docs/evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)).
+2. **The measurement.** With the robot hung and its feet off the ground, each joint was ramped slowly in both directions until it broke away. Static friction was 0.24 to 0.35 N m at the hips, 0.17 to 0.34 at the thighs and 0.42 to 0.96 at the calves ([data and probe](https://github.com/yusufdxb/go2-phoenix/tree/e54c66fad7741d063c1b47ec56203c2f5543efb6/docs/hardware/2026-10-07_friction_probe)). The training simulator had none.
+3. **The check.** With the measured values, the MuJoCo replay drops to 0.79 m and 30 degrees. That reproduces much of the gap in simulation, not all of it. Friction that grows under load would fit the rest; it has not been measured.
+4. **The fine-tuning.** B and C each continue from A for 1,000 iterations. B draws static friction around the measured values, C from 0 to 1.6 N m. They also differ in viscous friction (up to 0.05 and up to 0.1), in per-robot jitter (0.15 and none) and in seed, so B against C does not isolate the friction range. MuJoCo predicted 54, 84 and 98 % of the command for A, B and C. The robot gave 68, 99 and 103 %: the same order, further in every case.
+
+## From simulation to the robot
+
+- **Train:** PPO in Isaac Lab with randomized dynamics.
+- **Export:** ONNX, compared with the PyTorch policy on 2,000 inputs. The largest difference for the three walked policies was 1.7e-6, against a limit of 1e-5. This checks the conversion, not the policy.
+- **Replay:** the exported policy runs in MuJoCo, a second simulator, before it goes on the robot.
+- **Deploy:** ROS 2 nodes on the robot's computer. A lost stop signal or stale sensor data latches a stop instead of letting the policy continue.
+
+A loop from recorded failures back into training is written and unit-tested, but has not yet been used on a failure from the robot ([diagram](docs/architecture.svg)).
+
+## Safety layer: tested in software only
+
+Reviews in December found real defects in the deploy nodes. These fixes are merged and tested in software only:
+
+- **Clock steps** ([#13](https://github.com/yusufdxb/go2-phoenix/pull/13)). Timeouts used the wall clock. After a 30 s step back, the motor bridge stopped publishing until the clock caught up, and a dead policy or a lost stop signal went unnoticed.
+- **Resuming after a freeze** ([#14](https://github.com/yusufdxb/go2-phoenix/pull/14)). A bridge that had been frozen for 2 s took the messages queued meanwhile for fresh and went on driving the joints. The first fix had made this worse.
+- **Message age** ([#15](https://github.com/yusufdxb/go2-phoenix/pull/15)). A freeze at the wrong moment or a slow start could still let the bridge follow dead sources for 0.2 s. A bridge that alone lost the robot's state did not stop.
+
+**Do not run this version on a robot.** Two problems are open on `main`, both seen in software tests:
+
+- **Old commands can still get through.** After a full freeze, it is one command that was already being sent. After a stall just under 0.2 s, it can be two, and the bridge then drives the joints for up to about 0.2 s. A fix is in review ([#17](https://github.com/yusufdxb/go2-phoenix/pull/17)); it cannot prevent the one already being sent.
+- **Control returns by itself.** After a short stall, the bridge hands control back to the policy without the operator. This will change, so that the operator has to release the button and press it again.
+
+The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, the motors keep their last command, and nothing in this repository catches that.
+
+## Reproduce
+
+Recompute the trial result from the tape readings, with plain Python:
 
 ```bash
-export ISAACLAB_PATH=/path/to/IsaacLab              # Isaac Lab 3.0+
-./scripts/train.sh configs/train/ppo.yaml           # train a baseline policy
-./scripts/deploy.sh checkpoints/phoenix-base/latest.pt   # export to ONNX, bench, print Jetson steps
-pip install -e ".[dev]" && pytest tests -m "not sim and not ros"
+git clone https://github.com/yusufdxb/go2-phoenix.git && cd go2-phoenix
+python3 - <<'EOF'
+import json
+from itertools import combinations
+from statistics import mean
+
+walks = {"A": [], "B": [], "C": []}
+for line in open("docs/evidence/2026-10-20_abc_hardware/operator_tape_readings.jsonl"):
+    row = json.loads(line)
+    walks[row["arm"]].append(row["mean_fwd_m"])
+
+for arm in "BC":
+    pool = walks["A"] + walks[arm]
+    gap = abs(mean(walks["A"]) - mean(walks[arm]))
+    splits = [set(c) for c in combinations(range(8), 4)]
+    diffs = [abs(mean(pool[i] for i in s) - mean(pool[i] for i in range(8) if i not in s)) for s in splits]
+    p = sum(d >= gap - 1e-9 for d in diffs) / len(diffs)
+    print(f"A {mean(walks['A']):.2f} m, {arm} {mean(walks[arm]):.2f} m, p = {p:.3f}")
+EOF
 ```
 
-`checkpoints/phoenix-base/latest.pt` is a placeholder for the path to your trained checkpoint. Replay and fine-tune commands, the test breakdown and the layout map are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Run the unit tests:
 
-## Architecture
+```bash
+pip install -e ".[dev,real]" && pytest tests -m "not sim and not ros"
+```
 
-<p align="center">
-  <img src="docs/architecture.svg" alt="Phoenix architecture" width="90%">
-</p>
+Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The walking policies cannot be rebuilt from `main`: their weights are not public, and the friction training and MuJoCo code is on the unmerged branch [`research/actuator-s2r`](https://github.com/yusufdxb/go2-phoenix/tree/research/actuator-s2r).
 
-Training and export run in the Isaac Lab Python context; the ROS 2 deploy stack runs in a separate one. Data crosses between them as files.
+## Limits
 
-## Validation
+- **Short, straight walks only.** All 12 were at 0.3 m/s for 4 s.
+- **Turns fall short.** Before the retrain, the robot made about a fifth of a commanded turn (two attempts). In MuJoCo, B and C reach 59 % and 71 %; neither has turned on the robot.
+- **Small trial.** The plan calls it exploratory. That it predates the walks rests on its commit date, 18 October, because it was published only after them. B and C were each chosen as the best of several candidates in MuJoCo.
+- **Starting needs care.** Starting the bridge is not safe while another controller is active, and the robot must be supported at every start.
+- **Tape readings** were relayed verbally, not photographed.
 
-| Component | Evidence | Environment |
-|---|---|---|
-| Simulation training | PPO, layered YAML configs | Isaac Lab |
-| ONNX export and parity check | Drift below tolerance | Workstation, CI |
-| ROS 2 deploy stack, safety layer | 510 unit tests | CI, GO2 |
-| Live stand and walking | Free floor, no gantry | GO2 |
-| Joint-friction measurement | Hips, thighs, calves | GO2 (hung) |
-| Friction-aware retrain | 4 walks per policy | GO2 |
+## More
 
-## Limitations
-
-- The walking trial is four walks per policy, one robot, one day, one floor and one forward command; the preregistration calls it exploratory.
-- Turns were not retested after the retrain; before it, the robot reached about 20% of a commanded turn.
-- Get-up and sit-down in the video are scripted motions, not the policy.
-- Earlier deploy exports dropped observation normalization; every checkpoint is scheduled for re-export and a fresh parity check.
-- Failure-replay fine-tuning is wired and unit-tested, but has not run on a failure captured from the robot. More in [docs/VALIDATION.md](docs/VALIDATION.md).
-
-## Documentation
-
-- [docs/RESULTS.md](docs/RESULTS.md): on-robot trials, friction measurement, the walking comparison and the demo video.
-- [docs/VALIDATION.md](docs/VALIDATION.md): evidence per component, full limitations and roadmap.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): design rationale, full quick start, tests, safety semantics and configuration.
-- [EVIDENCE.md](EVIDENCE.md): verified, inferred and not-validated ledger. [docs/structure.md](docs/structure.md): layout map. [docs/changelog.md](docs/changelog.md): milestone trail.
-
-MIT license, see [LICENSE](LICENSE). Citation: [CITATION.cff](CITATION.cff).
+[Results](docs/RESULTS.md) | [Evidence ledger](EVIDENCE.md) | [Validation by component](docs/VALIDATION.md) | [Development and safety semantics](docs/DEVELOPMENT.md) | [Friction retrain, simulation](docs/evidence/2026-10-17_friction_model/README.md) | [Changelog](docs/changelog.md) | [Citation](CITATION.cff)
