@@ -43,3 +43,34 @@ jobs:
         env:
           PHOENIX_SKIP_HEAVY: "1"
         run: pytest tests -m "not sim and not ros" --cov=src/phoenix --cov-report=term-missing
+
+  ros:
+    name: Clock steps in real ROS 2 processes (FastDDS, CycloneDDS)
+    runs-on: ubuntu-22.04
+    needs: lint
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: |
+          apt-get update -q
+          apt-get install -y python3-pip python3-colcon-common-extensions \
+            ros-humble-geometry-msgs ros-humble-sensor-msgs \
+            ros-humble-rosidl-generator-dds-idl \
+            ros-humble-rmw-fastrtps-cpp ros-humble-rmw-cyclonedds-cpp
+          # pytest<8: Humble's launch-testing plugin uses a hook signature pytest 9 removed.
+          pip install "pytest<8" "numpy<2" pyyaml pyarrow onnx onnxruntime==1.18.1
+      - name: Build the Unitree messages
+        run: |
+          . /opt/ros/humble/setup.sh
+          git init -q /unitree && cd /unitree
+          git fetch -q --depth 1 https://github.com/unitreerobotics/unitree_ros2.git \
+            5204e6e098ee53f4bd929bd77eb1d387cd0fa842
+          git checkout -q FETCH_HEAD
+          colcon build --base-paths cyclonedds_ws/src/unitree/unitree_go
+      - name: Run
+        run: |
+          . /opt/ros/humble/setup.sh
+          . /unitree/install/setup.sh
+          PYTHONPATH="$PWD/src:$PYTHONPATH" python3 -m pytest tests/ros -m ros -v

@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-236 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 4 are marked `sim`/`ros` and deselected
-here; re-measured 2026-09-30 with the CI command in a clean Python 3.10 venv:
-236 passed, 5 skipped, 4 deselected). They cover the config loader, observation builder, failure detector, trajectory logger,
+252 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 92 are marked `sim`/`ros` and deselected
+here; re-measured 2026-12-21 with the CI command in a clean Python 3.10 venv:
+252 passed, 5 skipped, 92 deselected). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
 the projected-gravity helper, the `verify_deploy` parity gate, the ONNX-export
@@ -65,10 +65,16 @@ Isaac Lab and ROS 2 paths run manually on the workstation and the robot:
 
 ```bash
 pytest tests -m sim    # requires Isaac Lab + GPU
-pytest tests -m ros    # requires a running ROS 2 environment
+pytest tests -m ros    # requires ROS 2 and the unitree_go messages; run in CI under both RMWs
 ```
 
 ## Safety semantics on the deploy path
+
+Timeouts and control timers run on `CLOCK_MONOTONIC`, so a step of the wall clock (NTP, a board without a clock
+battery) neither hides a dead node nor stops a healthy one. `tests/ros` starts the shipped nodes as real processes, steps their
+wall clock by 30 s both ways, and kills, freezes and duplicates them. It shows what the software commands, with the bridge in dry
+mode; it is not evidence about the robot. A frozen bridge still leaves the motors with their last command: nothing in
+this repository catches that.
 
 The real-robot side fails closed by default. `ros2_policy_node` and
 `lowcmd_bridge_node` both treat a stale `/phoenix/estop` heartbeat as an

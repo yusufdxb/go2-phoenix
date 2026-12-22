@@ -1,0 +1,136 @@
+"""Starts shipped nodes as real processes under a stepped wall clock."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+#: Exit code of the observer when the nodes never got going.
+NOT_READY = 3
+
+
+@pytest.fixture(scope="session", params=["rmw_fastrtps_cpp", "rmw_cyclonedds_cpp"])
+def rmw(request):
+    from ament_index_python.packages import PackageNotFoundError, get_package_prefix
+
+    try:
+        get_package_prefix(request.param)
+        get_package_prefix("unitree_go")
+    except PackageNotFoundError as missing:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip(f"not installed: {missing}")
+    return request.param
+
+
+@pytest.fixture(scope="session")
+def shim(tmp_path_factory):
+    path = tmp_path_factory.mktemp("shim") / "clock_step_shim.so"
+    source = str(HERE / "clock_step_shim.c")
+    subprocess.run(["cc", "-shared", "-fPIC", "-o", str(path), source, "-ldl"], check=True)
+    return path
+
+
+@pytest.fixture(scope="session")
+def policy(tmp_path_factory):
+    """Arguments of a policy node whose network always asks for the default pose + 0.1 rad."""
+    onnx = pytest.importorskip("onnx")
+    helper, floats = onnx.helper, onnx.TensorProto.FLOAT
+    graph = helper.make_graph(
+        [
+            helper.make_node("MatMul", ["obs", "w"], ["zero"]),
+            helper.make_node("Add", ["zero", "b"], ["action"]),
+        ],
+        "constant",
+        [helper.make_tensor_value_info("obs", floats, [1, 48])],
+        [helper.make_tensor_value_info("action", floats, [1, 12])],
+        [
+            helper.make_tensor("w", floats, [48, 12], [0.0] * (48 * 12)),
+            helper.make_tensor("b", floats, [12], [0.4] * 12),
+        ],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 8
+    d = tmp_path_factory.mktemp("policy")
+    onnx.save(model, d / "policy.onnx")
+    config = (REPO / "configs/sim2real/deploy.yaml").read_text()
+    # Loaded hosts start four processes slowly; the shipped 15 s is tested by itself.
+    for name, timeout in (("deploy.yaml", "60.0"), ("impatient.yaml", "6.0")):
+        text = config.replace(
+            "first_message_timeout_s: 15.0", f"first_message_timeout_s: {timeout}"
+        )
+        assert text != config
+        (d / name).write_text(text)
+    return ["--config", str(d / "deploy.yaml"), "--onnx", str(d / "policy.onnx")]
+
+
+@pytest.fixture
+def run(rmw, shim):
+    """run(nodes, **scenario) -> {output: [(time, value)]}, see observer.main().
+
+    ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
+    host stalled the observer measured the host, not the nodes, and is repeated."""
+
+    def go(nodes, signals=(), **scenario):
+        schedule = shim.with_name("schedule")
+        env = {
+            **os.environ,
+            "RMW_IMPLEMENTATION": rmw,
+            "ROS_LOCALHOST_ONLY": "1",
+            "ROS_DOMAIN_ID": os.environ.get("PHOENIX_TEST_DOMAIN_ID", "88"),
+            "PYTHONPATH": f"{REPO / 'src'}:{os.environ.get('PYTHONPATH', '')}",
+        }
+        env.pop("CYCLONEDDS_URI", None)
+        stepped = {**env, "LD_PRELOAD": str(shim), "CLOCK_STEPS_FILE": str(schedule)}
+        for _ in range(4):
+            schedule.write_bytes(bytes(4096))
+            processes = {
+                name: subprocess.Popen(
+                    [sys.executable, "-m", f"phoenix.sim2real.{module}", *args],
+                    env=stepped,
+                    cwd=REPO,
+                    stdout=subprocess.DEVNULL,
+                    stderr=open(shim.with_name(f"{name}.log"), "w"),
+                )
+                for name, (module, *args) in nodes.items()
+            }
+            order = {
+                "schedule": str(schedule),
+                "signals": [(processes[name].pid, int(s)) for name, s in signals],
+                **scenario,
+            }
+            try:
+                observer = subprocess.run(
+                    [sys.executable, str(HERE / "observer.py"), json.dumps(order)],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                logs = {n: shim.with_name(f"{n}.log").read_text()[-600:] for n in nodes}
+                if observer.returncode == NOT_READY:
+                    # A slow host can trip a real timeout before the scenario begins.
+                    why = f"{observer.stderr[-300:]} {logs}"
+                    continue
+                assert observer.returncode == 0, f"{observer.stderr[-2000:]} {logs}"
+                signalled = {name for name, _ in signals}
+                died = [n for n, p in processes.items() if p.poll() is not None]
+                assert set(died) <= signalled, f"died: {died}"
+            finally:
+                for p in processes.values():
+                    p.kill()
+                    p.wait()
+            result = json.loads(observer.stdout.splitlines()[-1])
+            if not result["stalls"]:
+                return result["seen"]
+            why = "the host stalled the observer"
+        pytest.fail(f"nothing was measured in 4 runs: {why}")
+
+    return go

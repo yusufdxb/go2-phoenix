@@ -1,0 +1,174 @@
+"""The deploy stack as four real processes, with one failure at a time. ``pytest -m ros``.
+
+Remote -> deadman node -> policy node and bridge; /lowstate -> state bridge -> policy node ->
+bridge -> /lowcmd_dry. The observer plays the robot and the remote. This shows what the
+software commands, not what a robot does with it.
+"""
+
+from __future__ import annotations
+
+from signal import SIGKILL, SIGSTOP
+
+import pytest
+
+pytestmark = pytest.mark.ros
+
+AT = 1.0
+DURATION = 4.0
+NO_STEP, BACK, FORWARD = 0.0, -30.0, 30.0
+HOLD, ACTIVE = (20.0, 0.0), 25.0  # (kp, target of a joint measured at 0 rad), kp
+#: Time until hold: the bridge's command watchdog (0.2 s) or estop timeout (0.8 s, after the
+#: deadman node's own 0.5 s), plus scheduling.
+FAST_S, SLOW_S = 0.7, 1.8
+
+
+@pytest.fixture
+def stack(run, policy):
+    def go(at=AT, duration=DURATION, extra=None, outputs=("lowcmd", "target"), **scenario):
+        nodes = {
+            "deadman": ["wireless_estop_node"],
+            "state": ["lowstate_bridge_node"],
+            "policy": ["ros2_policy_node", *policy],
+            "bridge": ["lowcmd_bridge_node", "--config", policy[1]],
+            **(extra or {}),
+        }
+        return run(
+            nodes,
+            inputs=["remote", "lowstate"],
+            outputs=list(outputs),
+            at=at,
+            duration=duration,
+            **scenario,
+        )
+
+    return go
+
+
+def commands(seen, since, until=DURATION):
+    return {(round(kp, 3), round(q, 3)) for t, (kp, q) in seen["lowcmd"] if since < t < until}
+
+
+def assert_active_before(seen):
+    before = commands(seen, 0.0, AT)
+    assert {kp for kp, _ in before} == {ACTIVE} and all(q > 0.05 for _, q in before), before
+
+
+FAULTS = {
+    "policy killed": ({"signals": [("policy", SIGKILL)]}, FAST_S),
+    "policy frozen": ({"signals": [("policy", SIGSTOP)]}, FAST_S),
+    "deadman killed": ({"signals": [("deadman", SIGKILL)]}, SLOW_S),
+    "deadman frozen": ({"signals": [("deadman", SIGSTOP)]}, SLOW_S),
+    "policy and deadman killed": (
+        {"signals": [("policy", SIGKILL), ("deadman", SIGKILL)]},
+        FAST_S,
+    ),
+    "state bridge killed": ({"signals": [("state", SIGKILL)]}, FAST_S),
+    "button released": ({"release": ["remote"]}, FAST_S),
+    "remote lost": ({"stop": ["remote"]}, SLOW_S),
+}
+
+
+@pytest.mark.parametrize("offset", [NO_STEP, BACK, FORWARD], ids=["no step", "back", "forward"])
+@pytest.mark.parametrize("fault", FAULTS)
+def test_failure_ends_in_hold(stack, fault, offset) -> None:
+    scenario, limit = FAULTS[fault]
+    seen = stack(offset=offset, **scenario)
+    assert_active_before(seen)
+    assert commands(seen, AT + limit) == {HOLD}
+
+
+@pytest.mark.parametrize("offset", [BACK, FORWARD], ids=["back", "forward"])
+def test_healthy_stack_is_not_stopped_by_a_step(stack, offset) -> None:
+    seen = stack(offset=offset)
+    assert {kp for kp, _ in commands(seen, 0.0)} == {ACTIVE}
+
+
+# ---------------------------------------------------------------- resuming
+
+
+def test_frozen_deadman_that_comes_back_does_not_release_the_hold(stack) -> None:
+    seen = stack(offset=NO_STEP, signals=[("deadman", SIGSTOP)], resume_after=1.5)
+    assert commands(seen, AT + SLOW_S) == {HOLD}
+
+
+def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
+    seen = stack(
+        offset=NO_STEP, signals=[("bridge", SIGSTOP)], resume_after=1.5, release=["remote"]
+    )
+    frozen = [t for t, _ in seen["lowcmd"] if AT + 0.1 < t < AT + 1.5]
+    assert not frozen  # nothing in this stack can stop the motors while the bridge is frozen
+    assert commands(seen, AT + 1.5 + 0.3) == {HOLD}
+
+
+# ---------------------------------------------- duplicate writers and authority
+
+
+def test_second_source_of_joint_targets_ends_in_hold(stack) -> None:
+    seen = stack(offset=NO_STEP, add=["target"])
+    assert_active_before(seen)
+    assert commands(seen, AT + SLOW_S) == {HOLD}
+
+
+def test_joint_targets_cannot_outlive_a_released_deadman(stack) -> None:
+    """The policy is dead, someone else publishes targets, and the button is released."""
+    seen = stack(offset=BACK, add=["target"], release=["remote"], signals=[("policy", SIGKILL)])
+    assert commands(seen, AT + FAST_S) == {HOLD}
+
+
+def test_second_heartbeat_cannot_stand_in_for_a_dead_deadman(stack) -> None:
+    """scripts/estop_publisher.sh left running next to the real deadman."""
+    seen = stack(offset=NO_STEP, add=["estop"], signals=[("deadman", SIGKILL)])
+    assert_active_before(seen)
+    assert commands(seen, AT + SLOW_S) == {HOLD}
+
+
+def test_second_bridge_ends_in_hold(run, policy) -> None:
+    bridge = ["lowcmd_bridge_node", "--config", policy[1]]
+    seen = run(
+        {"bridge": bridge, "second": bridge},
+        inputs=["lowstate", "target", "estop"],
+        outputs=["lowcmd"],
+        at=AT,
+        offset=NO_STEP,
+        duration=DURATION,
+    )
+    assert commands(seen, AT) == {HOLD}
+
+
+# ------------------------------------------------------------- start order
+
+
+@pytest.mark.parametrize("offset", [NO_STEP, BACK], ids=["no step", "back"])
+def test_bridge_started_before_the_deadman_stays_in_hold(run, offset) -> None:
+    seen = run(
+        {"bridge": ["lowcmd_bridge_node"]},
+        inputs=["lowstate", "target"],
+        outputs=["lowcmd"],
+        at=AT,
+        offset=offset,
+        duration=DURATION,
+        add=["estop"],
+    )
+    assert commands(seen, 0.0) == {HOLD}
+
+
+def test_policy_without_an_imu_never_runs_and_gives_up(run, policy) -> None:
+    """Only the default pose goes out, and after the first-message timeout nothing does, also
+    when the clock steps back while the node waits."""
+    seen = run(
+        {
+            "policy": [
+                "ros2_policy_node",
+                *policy,
+                "--config",
+                policy[1].replace("deploy", "impatient"),
+            ]
+        },
+        inputs=["joints", "estop"],
+        outputs=["target"],
+        at=AT,
+        offset=BACK,
+        duration=9.0,
+    )["target"]
+    assert {v for _, v in seen} == {0.0}  # the network would ask for 0.1
+    assert not [t for t, _ in seen if t > 7.0]

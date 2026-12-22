@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -41,6 +42,7 @@ from std_msgs.msg import Bool
 from unitree_go.msg import WirelessController
 
 from phoenix.sim2real.safety import deadman_should_estop
+from phoenix.sim2real.steady_timer import SteadyTimer
 
 
 class WirelessEstopNode(Node):
@@ -75,7 +77,7 @@ class WirelessEstopNode(Node):
             WirelessController, "/wirelesscontroller", self._on_msg, qos_in
         )
         self._pub = self.create_publisher(Bool, estop_topic, qos_out)
-        self._timer = self.create_timer(1.0 / publish_rate_hz, self._tick)
+        self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
             f"wireless_estop up: hold mask=0x{button_mask:04x} on /wirelesscontroller "
@@ -83,11 +85,11 @@ class WirelessEstopNode(Node):
         )
 
     def _on_msg(self, msg: WirelessController) -> None:
-        self._last_msg_time_ns = self.get_clock().now().nanoseconds
+        self._last_msg_time_ns = time.monotonic_ns()
         self._button_held = bool(int(msg.keys) & self._button_mask)
 
     def _tick(self) -> None:
-        now_ns = self.get_clock().now().nanoseconds
+        now_ns = time.monotonic_ns()
         estopped = deadman_should_estop(
             last_input_ns=self._last_msg_time_ns,
             button_held=self._button_held,
