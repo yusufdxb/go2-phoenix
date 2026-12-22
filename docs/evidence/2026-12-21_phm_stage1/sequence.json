@@ -1,0 +1,41 @@
+{
+  "name": "phm_stage1_v1",
+  "sha256": "ea35ca733b9633969325ab888d236f4101f2bb1643ff609d483a8b6cbc460da2",
+  "policy_onnx_sha256": "6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32",
+  "duration_s": 60.0,
+  "moving_s": 32.0,
+  "commanded_walk_m": 4.0,
+  "commanded_turn_deg": 343.8,
+  "box_exact_tracking_m": {
+    "x_min": -0.1,
+    "x_max": 1.26,
+    "y_min": 0.0,
+    "y_max": 0.97,
+    "length": 1.36,
+    "width": 0.97
+  },
+  "box_measured_tracking_m": {
+    "x_min": 0.0,
+    "x_max": 2.2,
+    "y_min": 0.0,
+    "y_max": 1.2,
+    "length": 2.2,
+    "width": 1.2
+  },
+  "box_planned_range_m": {
+    "x_min": -0.19,
+    "x_max": 3.36,
+    "y_min": -0.1,
+    "y_max": 2.07,
+    "length": 3.55,
+    "width": 2.17
+  },
+  "required_clear_floor_m": {
+    "x_min": -1.27,
+    "x_max": 4.44,
+    "y_min": -1.18,
+    "y_max": 3.15,
+    "length": 5.71,
+    "width": 4.33
+  }
+}

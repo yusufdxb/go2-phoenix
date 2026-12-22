@@ -1,0 +1,48 @@
+{
+  "note": "Software checks only. Nothing here was measured on a robot during this work; the October logs are replays of earlier hardware runs.",
+  "phm_round_trip_simulated": {
+    "label": "simulated: shipped nodes on a fake ROS fabric, October policy weights, kinematic robot",
+    "n": 1,
+    "phm_stage1": "policy-health-monitor 64ecb8d plus its uncommitted stage 1 work of 2026-12-21",
+    "preflight": "OK",
+    "check": "OK",
+    "median_action_error_when_deliberately_wrong": {
+      "two hips swapped": 3.499,
+      "dq sign": 0.165,
+      "q in degrees": 52.358,
+      "gravity x sign": 0.024,
+      "gyro in degrees/s": 3.7
+    },
+    "phm_limit": 0.02,
+    "command": "PHM_STAGE1_BIN=... PHM_POLICY_NPZ=... pytest tests/test_export_phm.py -k phm_stage1 -s (weights are not public)"
+  },
+  "october_logs": {
+    "label": "recorded-hardware replay, private logs of 2026-10-06, 10-17 and 10-20",
+    "n": 29,
+    "equal_to_the_existing_converted_recordings": 29,
+    "worst_median_action_error": 1.4305115e-06,
+    "phm_check_on_one": "only the length and the mix of commands are refused, as expected of a 13 s walk",
+    "command": "python -m phoenix.real_world.export_phm --legacy --log policy.parquet --out x.npz, then the 45-input policy recomputed from each file"
+  },
+  "real_ros2": {
+    "label": "real rclpy and unitree_go messages, localhost only, fake 50 Hz robot, bridge in dry mode, stand-in policy, loaded desktop at nice 15",
+    "sigterm_during_motion": "interrupted, then zeros for 1 s",
+    "full_sequence": "complete",
+    "full_sequence_samples": {"planned": 3000, "written": 2983, "longest_gap_s": 0.106463994, "longest_command_delay_s": 0.110165095},
+    "earlier_attempts_with_a_200_hz_fake_robot": "2 of 2 ended in the policy node's sensor_stale abort under the same load; no motion command followed"
+  },
+  "logging_cost_desktop": {
+    "label": "measured on a desktop CPU, 3 repeats of 6000 rows, not on the robot computer",
+    "append_us_median_before": [30.7, 32.2, 32.0],
+    "append_us_median_after": [34.1, 32.3, 33.6],
+    "bytes_per_row_before": 304.6,
+    "bytes_per_row_after": 320.2,
+    "existing_flush_every_512_rows_ms_max": 9.5
+  },
+  "phm_assumed_profile_with_measured_tracking": {
+    "label": "calculated from phm_stage1 profile, forward 0.677, turn 0.214",
+    "exact_tracking_m": [2.1, 0.41],
+    "measured_tracking_m": [2.27, 2.22],
+    "no_turning_forward_1_05_m": [5.87, 0.0]
+  }
+}

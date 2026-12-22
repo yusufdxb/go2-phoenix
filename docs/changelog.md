@@ -2,6 +2,15 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-21: 60 s recording sequence for policy-health-monitor (software only)
+
+- `configs/sequences/phm_stage1_v1.csv` and `sim2real/command_sequence{,_node}.py`: hashed command
+  sequence with its own refusals and stops. Not run on the robot.
+- Policy node: `/cmd_vel` now times out to zero (0.5 s) and is clipped; before, the last command
+  was kept if its publisher died.
+- Log: four timing columns and a `.run.json`; `real_world/export_phm.py` writes PHM's format.
+- [docs/phm_stage1_recording.md](phm_stage1_recording.md)
+
 ## 2026-09-30: evidence reconciliation (docs only)
 
 Annotated earlier entries in place rather than rewriting them. Every sim slew

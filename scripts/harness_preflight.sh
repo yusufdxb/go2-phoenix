@@ -196,6 +196,22 @@ cat <<'EOF'
 EOF
 confirm_yes "P7: physical state OK?"
 
+# Record of this pass, for tools that refuse to start without one. The boot id and
+# the monotonic clock tie it to this power cycle.
+python3 - "$LOG_DIR/preflight.json" "$MOCK" "$DEPLOY_CFG" <<'EOF'
+import json, sys, time
+from pathlib import Path
+boot = Path("/proc/sys/kernel/random/boot_id")
+Path(sys.argv[1]).write_text(json.dumps({
+    "schema": "phoenix-preflight/1",
+    "result": "pass",
+    "mock": sys.argv[2] != "0",
+    "deploy_cfg": sys.argv[3],
+    "boot_id": boot.read_text().strip() if boot.exists() else None,
+    "t_mono_ns": time.monotonic_ns(),
+}, indent=2) + "\n")
+EOF
+
 c_green ""
 c_green "==============================================="
 c_green "PREFLIGHT COMPLETE. Logs at $LOG_DIR"

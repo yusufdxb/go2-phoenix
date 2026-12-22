@@ -47,9 +47,9 @@ Claims with a reproducible artifact in this repo or a captured log.
   The walker-to-MARK switch still carries a joint-acceleration spike. Code and MARK
   training are on development branches. Evidence:
   [`docs/evidence/2026-11-05_mark_hardware/`](docs/evidence/2026-11-05_mark_hardware/README.md).
-- **236 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
-  (re-measured 2026-09-30 on `main` with the CI command in a clean Python 3.10
-  venv with `.[dev,real]`, no torch: 236 passed, 5 skipped, 4 deselected). Coverage
+- **371 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
+  (re-measured 2026-12-21 with the CI command in a clean Python 3.10
+  venv with `.[dev,real]`, no torch: 371 passed, 6 skipped, 4 deselected). Coverage
   listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
   (commit `f235171`).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff
@@ -149,6 +149,9 @@ Claims that require hardware time or further experiments. Treat as Open.
   the <5% gate are legacy-metric and superseded (see Verified above), and the
   cause of the 2026-04-21 saturation is Open until the ablation runs, so the sim-side
   blocker is not shown to be resolved. Live hardware retry is Open (the dev workstation now goes to the lab; no T7 staging).
+- **60 s recording sequence for policy-health-monitor**: written, tested in software and exported
+  through PHM's own reader; never run on the robot, and this repository's policy node cannot load the
+  policy it is for ([docs/phm_stage1_recording.md](docs/phm_stage1_recording.md)).
 - **Gate 8 beyond one forward command**: the friction-aware retrains walked the full
   commanded distance forward on hardware (see Verified, 2026-10-20), but turns, faster
   commands and a second floor surface are Open on the robot.

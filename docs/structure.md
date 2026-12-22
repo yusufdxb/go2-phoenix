@@ -22,6 +22,7 @@ go2-phoenix/
 │   ├── env/                  layered env YAMLs (defaults: chain)
 │   ├── train/                PPO + adaptation + sweep specs
 │   ├── sim2real/             deploy.yaml (ROS 2 + bridges + safety)
+│   ├── sequences/            hashed velocity-command sequences
 │   ├── replay/               Halton variation specs
 │   └── _generated/           materialized per-cell sweep configs (gitignored)
 │
@@ -40,6 +41,7 @@ go2-phoenix/
 ├── docs/
 │   ├── architecture.{dot,svg}    rendered system diagram
 │   ├── deploy_mode_switch_runbook.md   how to flip the two-policy mode switch on
+│   ├── phm_stage1_recording.md   60 s recording sequence: limits, floor, stops, export
 │   ├── structure.md              this file
 │   └── changelog.md              release-style summary of past gates
 │

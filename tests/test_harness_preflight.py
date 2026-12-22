@@ -10,6 +10,7 @@ target that always passes.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -54,3 +55,8 @@ def test_mock_runs_to_completion(tmp_path):
     )
     assert res.returncode == 0, f"stdout={res.stdout}\nstderr={res.stderr}"
     assert "PREFLIGHT COMPLETE" in res.stdout
+    # The pass is recorded, and a mock pass says so: the sequence tool refuses it.
+    log_dir = res.stdout.split("Logs at ")[1].split("\x1b")[0].strip()
+    record = json.loads((Path(log_dir) / "preflight.json").read_text())
+    assert record["result"] == "pass" and record["mock"] is True
+    assert isinstance(record["t_mono_ns"], int)
