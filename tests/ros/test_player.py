@@ -67,7 +67,8 @@ def test_player_keeps_walking_through_a_step_back(play) -> None:
 
 def test_teleop_stops_player_and_robot(play, tmp_path) -> None:
     seen = play(add=["teleop"], may_exit=["player"])  # it stops and leaves
-    assert {vx for vx in speeds(seen, AT + 0.8)} <= {0.0, pytest.approx(0.4)}  # 0.4 is teleop
+    # Only teleop (0.4) and the player's zeros are left on the topic.
+    assert all(vx == 0.0 or vx == pytest.approx(0.4) for vx in speeds(seen, AT + 0.8))
     assert {tuple(v) for t, v in seen["lowcmd"] if t > AT + 1.3} == {(20.0, 0.0)}
     commands = [json.loads(x) for x in (tmp_path / "record.jsonl").read_text().splitlines()]
     assert commands[-1]["record"] == "command" or commands[-1]["outcome"] != "complete"
