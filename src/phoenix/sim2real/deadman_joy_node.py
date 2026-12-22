@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -41,6 +42,7 @@ from sensor_msgs.msg import Joy
 from std_msgs.msg import Bool
 
 from phoenix.sim2real.safety import deadman_should_estop
+from phoenix.sim2real.steady_timer import SteadyTimer
 
 
 class DeadmanNode(Node):
@@ -66,7 +68,7 @@ class DeadmanNode(Node):
 
         self._sub = self.create_subscription(Joy, "/joy", self._on_joy, qos)
         self._pub = self.create_publisher(Bool, estop_topic, qos)
-        self._timer = self.create_timer(1.0 / publish_rate_hz, self._tick)
+        self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
             f"deadman up: hold button {button_index} to keep {estop_topic}=False; "
@@ -74,7 +76,7 @@ class DeadmanNode(Node):
         )
 
     def _on_joy(self, msg: Joy) -> None:
-        self._last_joy_time_ns = self.get_clock().now().nanoseconds
+        self._last_joy_time_ns = time.monotonic_ns()
         if self._button_index < len(msg.buttons):
             self._button_held = bool(msg.buttons[self._button_index])
         else:
@@ -82,7 +84,7 @@ class DeadmanNode(Node):
             self._button_held = False
 
     def _tick(self) -> None:
-        now_ns = self.get_clock().now().nanoseconds
+        now_ns = time.monotonic_ns()
         estopped = deadman_should_estop(
             last_input_ns=self._last_joy_time_ns,
             button_held=self._button_held,

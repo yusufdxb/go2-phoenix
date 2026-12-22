@@ -24,6 +24,11 @@ Safety posture (this is a hardware-actuation node — read carefully):
   immediately switches to hold-current regardless of policy output. The
   policy node itself also enforces this, but the bridge double-checks
   because the policy may have already crashed.
+* **One writer per topic.** A second publisher of the joint targets, of the estop
+  heartbeat or of the output topic latches hold: targets of two controllers must not
+  mix, and a leftover ``False`` heartbeat must not stand in for a dead deadman. A
+  killed node stays in the ROS graph for up to about 20 s, so restart the bridge after
+  restarting one of these. The latch cannot silence another ``/lowcmd`` writer.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -46,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -67,10 +73,16 @@ from phoenix.sim2real.safety import (
     MAX_DELTA_PER_STEP_RAD,
     estop_is_active,
     per_step_clip_array,
+    sensor_is_stale,
 )
+from phoenix.sim2real.steady_timer import SteadyTimer
 
 # MAX_DELTA_PER_STEP_RAD is re-exported from phoenix.sim2real.safety so
 # the policy node and the bridge cannot drift on the slew-rate cap.
+
+
+#: How often the ROS graph is checked for a second writer.
+CONTENTION_CHECK_S = 0.2
 
 
 @dataclass
@@ -114,6 +126,10 @@ class LowCmdBridge(Node):
         # value left over from a publisher that has since died.
         self._last_estop_value: bool | None = None
         self._last_estop_ns: int | None = None
+        out_topic = cfg.live_topic if cfg.live else cfg.dry_topic
+        self._single_writer_topics = (cfg.cmd_topic, cfg.estop_topic, out_topic)
+        self._contention_every = max(1, round(cfg.rate_hz * CONTENTION_CHECK_S))
+        self._ticks = 0
 
         # The Phoenix policy node uses a single QoSProfile(depth=1, BEST_EFFORT)
         # for every pub/sub it owns (see ros2_policy_node.py). To match its
@@ -136,10 +152,8 @@ class LowCmdBridge(Node):
         )
         self._sub_estop = self.create_subscription(Bool, cfg.estop_topic, self._on_estop, qos_be)
 
-        self._pub = self.create_publisher(
-            LowCmd, cfg.live_topic if cfg.live else cfg.dry_topic, qos_be
-        )
-        self._timer = self.create_timer(1.0 / cfg.rate_hz, self._tick)
+        self._pub = self.create_publisher(LowCmd, out_topic, qos_be)
+        self._timer = SteadyTimer(self, 1.0 / cfg.rate_hz, self._tick)
 
         mode_label = "LIVE (/lowcmd)" if cfg.live else "DRY (/lowcmd_dry)"
         self.get_logger().info(
@@ -160,7 +174,7 @@ class LowCmdBridge(Node):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
         self._last_cmd_phoenix = arr
-        self._last_cmd_time_ns = self.get_clock().now().nanoseconds
+        self._last_cmd_time_ns = time.monotonic_ns()
 
     def _on_lowstate(self, msg: LowState) -> None:
         q = np.zeros(12, dtype=np.float32)
@@ -173,7 +187,7 @@ class LowCmdBridge(Node):
 
     def _on_estop(self, msg: Bool) -> None:
         self._last_estop_value = bool(msg.data)
-        self._last_estop_ns = self.get_clock().now().nanoseconds
+        self._last_estop_ns = time.monotonic_ns()
         if msg.data and not self._estop_latched:
             self.get_logger().warn("/phoenix/estop True; bridge latching to hold")
         if msg.data:
@@ -186,7 +200,11 @@ class LowCmdBridge(Node):
             # Haven't observed any LowState yet — stay silent.
             return
 
-        now_ns = self.get_clock().now().nanoseconds
+        now_ns = time.monotonic_ns()
+
+        self._ticks += 1
+        if self._ticks % self._contention_every == 0:
+            self._check_single_writers()
 
         # Fail-closed estop: stale heartbeat ≡ estop True. The latch is
         # sticky once flipped so a recovering publisher can't lift it.
@@ -225,11 +243,21 @@ class LowCmdBridge(Node):
 
         self._publish(target_unitree, kp, kd)
 
+    def _check_single_writers(self) -> None:
+        if self._estop_latched:
+            return
+        for topic in self._single_writer_topics:
+            count = self.count_publishers(topic)
+            if count > 1:
+                self.get_logger().error(f"bridge latching to hold: {count} publishers on {topic}")
+                self._estop_latched = True
+
     def _is_command_stale(self, now_ns: int) -> bool:
-        if self._last_cmd_time_ns is None:
-            return True
-        age_s = (now_ns - self._last_cmd_time_ns) / 1e9
-        return age_s > self._cfg.watchdog_s
+        return sensor_is_stale(
+            last_msg_received_ns=self._last_cmd_time_ns,
+            now_ns=now_ns,
+            timeout_s=self._cfg.watchdog_s,
+        )
 
     # --- publish ------------------------------------------------------------
 
