@@ -106,7 +106,7 @@ def test_comparison_is_regenerated_and_describes_the_committed_sequence() -> Non
 
 
 def test_the_smaller_draft_is_valid_but_cannot_be_played() -> None:
-    draft = load_sequence(REPO / "configs/sequences/drafts/phm_stage1_small_draft.csv")
+    draft = load_sequence(REPO / "configs/sequences/phm_stage1_small_draft.csv")
     assert any("not registered" in p for p in _static(seq=draft))
 
 

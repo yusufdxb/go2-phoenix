@@ -7,7 +7,7 @@ Belongs to PHM's `docs/JANUARY_VALIDATION.md` if Yusuf adopts it, **before the f
 margins ([comparison](phm_stage1_recording.md#smaller-sequences)).
 
 **Change.** All 20 recordings of every day use `phm_stage1_small`: 60 s with walks of 4 s at 0.3, 0.2 and 0.2 m/s and two turns of 3 s at
-0.5 rad/s. The file is `configs/sequences/drafts/phm_stage1_small_draft.csv`; on adoption it gets its final name, is registered, and its new
+0.5 rad/s. The file is `configs/sequences/phm_stage1_small_draft.csv`; on adoption it gets its final name, is registered, and its new
 sha256 goes into the plan. Recordings of the two sequences are never mixed.
 
 **What stays.** Two days, 20 recordings of 60 s, the power cycles, the threshold level, the detectors, both endpoints, the stop rules and

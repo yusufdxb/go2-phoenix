@@ -75,7 +75,7 @@ Calculated by `scripts/compare_stage1_sequences.py` with the same margins, all v
 - Fewer transitions make the false-alarm test easier, so a change of sequence changes what stage 1 asks. It has to be decided
   before the first recording.
 
-The draft is [`drafts/phm_stage1_small_draft.csv`](../configs/sequences/drafts/phm_stage1_small_draft.csv). It is not registered, so the
+The draft is [`phm_stage1_small_draft.csv`](../configs/sequences/phm_stage1_small_draft.csv). It is not registered, so the
 player refuses it. [The amendment it would need](phm_stage1_small_amendment_draft.md) is a draft too. **Neither is adopted.**
 
 ## Limits and where they come from
