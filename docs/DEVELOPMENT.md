@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-497 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 136 are marked `sim`/`ros` and deselected
+510 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 150 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-497 passed, 6 skipped, 136 deselected; the sixth skip needs
+510 passed, 6 skipped, 150 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -82,8 +82,24 @@ falls silent, each until it is restarted (`sim2real/liveness.py`). While the bri
 nothing in this repository catches that.
 
 Not covered: a message delayed on its way, for example a deadman on another computer over a bad network. The messages carry no
-send time that could be compared, so they count from their arrival. The bridge also does not check the age of `/lowstate` itself; the
-policy node does, through the state bridge.
+send time that could be compared, so they count from their arrival.
+
+### How long the motors can follow a dead source
+
+With the timeouts of `configs/sim2real/deploy.yaml`. The first three were measured in the review of #14, in software, with real processes and the
+bridge in dry mode; the motors themselves were never part of a measurement.
+
+| What is lost | Until hold |
+|---|---|
+| policy node dies | 0.3 s |
+| deadman node dies | 0.9 s |
+| remote lost, deadman node running | 0.66 s |
+| remote lost, and the deadman node dies before it says stop | 2.1 s, calculated |
+| the bridge itself is frozen or gone | **no limit** |
+
+The calculated case adds up the worst of everything: 0.5 s remote timeout, 0.5 s stall of the deadman node just below its limit, 0.1 s publish
+period, 0.8 s deadman timeout and 0.2 s stall of the bridge just below its limit. During all of this the policy goes on, so the robot does what the
+policy wants, without a deadman. The robot's own remote is the only stop that does not depend on this chain.
 
 ### After a latch
 
@@ -94,6 +110,10 @@ and a restarted bridge follows a running policy at once, from whatever posture t
 2. Stop the policy node first, and anything that publishes `/cmd_vel`.
 3. Stop the bridge. The motors are then left with its last command.
 4. Start again in this order: deadman node, button held; state bridge; motor bridge; policy node.
+
+**The bridge may latch at the start although nothing is wrong**, more likely on a loaded computer: in the review it did so in 1 of 19 starts. That is
+the safe direction. The robot then holds and does not follow the policy. Read the reason in the bridge's output, find out what loads the
+computer, and start again from step 1. Do not restart the bridge alone.
 
 A restarted policy or deadman node needs a restarted bridge every time, however long the pause: the bridge
 recognises publishers by identity. A killed node also stays in the ROS graph for up to about 20 s.
@@ -107,7 +127,8 @@ asserted estop, not as "OK to keep going." Every gate is a pure function in
   received a fresh `/phoenix/estop` heartbeat with `data == False` and fresh
   `/imu/data` and fresh `/joint_states`. During cold startup with any
   precondition unmet, the node stays silent; the bridge's own fail-closed
-  watchdog holds the motors with conservative `hold_kp` / `hold_kd` gains.
+  watchdog holds the motors with conservative `hold_kp` / `hold_kd` gains. The bridge itself is
+  silent for its first 0.5 s, and until it has heard the deadman or its timeout has passed.
 - **Past the grace window**, an unmet precondition latches the abort with a
   specific reason (`estop_publisher_missing`, `estop_heartbeat_stale`,
   `external_estop`, `sensor_missing`, `sensor_stale`); the node publishes the

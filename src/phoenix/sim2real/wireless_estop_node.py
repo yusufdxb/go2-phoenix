@@ -45,6 +45,10 @@ from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.safety import deadman_should_estop
 from phoenix.sim2real.steady_timer import SteadyTimer
 
+#: Half the tick rate of the listeners. Above it they cannot tell a new message from a backlog
+#: and latch, see liveness.DeepQueue.
+MAX_RATE_HZ = 25.0
+
 
 class WirelessEstopNode(Node):
     def __init__(
@@ -61,6 +65,7 @@ class WirelessEstopNode(Node):
         self._last_msg_time_ns: int | None = None
         self._button_held: bool = False
         self._reported = False
+        self._liveness = NodeLiveness(joy_timeout_s)
 
         # /wirelesscontroller is published BEST_EFFORT by the Unitree SDK; match it.
         qos_in = QoSProfile(
@@ -80,7 +85,6 @@ class WirelessEstopNode(Node):
         )
         self._pub = self.create_publisher(Bool, estop_topic, qos_out)
         # Ticks faster than it publishes, so that a message is never taken for much older.
-        self._liveness = NodeLiveness(joy_timeout_s)
         self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
@@ -90,6 +94,8 @@ class WirelessEstopNode(Node):
         )
 
     def _on_msg(self, msg: WirelessController) -> None:
+        if not self._liveness.usable():
+            return
         self._last_msg_time_ns = self._liveness.arrival_ns()
         self._button_held = bool(int(msg.keys) & self._button_mask)
 
@@ -105,7 +111,7 @@ class WirelessEstopNode(Node):
         msg = Bool()
         # After a freeze the button is unknown, also when its queued messages say "held". This
         # is final: whoever listens has latched, or must.
-        msg.data = bool(estopped) or not self._liveness.running()
+        msg.data = bool(estopped) or not self._liveness.usable()
         if self._liveness.away_s is not None and not self._reported:
             self._reported = True
             self.get_logger().error(
@@ -139,7 +145,10 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         default="/phoenix/estop",
         help="std_msgs/Bool topic to publish (default /phoenix/estop)",
     )
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if not 0 < args.rate <= MAX_RATE_HZ:
+        p.error(f"--rate must be above 0 and at most {MAX_RATE_HZ:g} Hz")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:

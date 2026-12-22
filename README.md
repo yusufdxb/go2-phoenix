@@ -15,11 +15,11 @@ Sim-to-real walking for the Unitree GO2: train a policy in simulation, run it on
 
 Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balanced order, distance by tape. B and C each differ from A with exact permutation p = 0.029, the smallest value four against four can give. [Protocol, every reading, deviations](docs/evidence/2026-10-20_abc_hardware/README.md).
 
+**Not shown:** turns, other speeds or other floors with the retrained policies. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
+
 <a href="https://youtu.be/eCzeuW2WKgY"><img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxres3.jpg" alt="Video still: the GO2 walking on a lab floor without a rope, operator seated behind it" width="560"></a>
 
 *Video, 25 s: the original policy's first steps on a free floor, filmed before the trial. The retrained policies are not in it. Getting up and sitting down are scripted motions, although the on-screen text credits the policy.*
-
-**Not shown:** turns, other speeds or other floors with the retrained policies. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
 ## How the friction was found
 
@@ -35,17 +35,15 @@ Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balance
 - **Replay:** the exported policy runs in MuJoCo, a second simulator, before it goes on the robot.
 - **Deploy:** ROS 2 nodes on the robot's computer. A lost stop signal or stale sensor data latches a stop instead of letting the policy continue.
 
-<p align="center"><img src="docs/architecture.svg" alt="Diagram: training and ONNX export in Isaac Lab, the policy node and logging on the robot, and a planned loop from recorded failures back into training" width="80%"></p>
-
-The loop from recorded failures back into training is written and unit-tested. It has not yet been used on a failure from the robot.
+A loop from recorded failures back into training is written and unit-tested, but has not yet been used on a failure from the robot ([diagram](docs/architecture.svg)).
 
 ## Safety layer: tested in software only
 
-A review in December found real defects in the deploy nodes:
+Reviews in December found real defects in the deploy nodes. All three are fixed on `main`; the fixes are tested in software only:
 
-- **Clock steps** ([#13](https://github.com/yusufdxb/go2-phoenix/pull/13), merged). Timeouts used the wall clock. After a 30 s step back, the motor bridge stopped publishing until the clock caught up, and a dead policy or a lost stop signal went unnoticed.
-- **Resuming after a freeze** ([#14](https://github.com/yusufdxb/go2-phoenix/pull/14), merged). A bridge that had been frozen for 2 s took the messages queued meanwhile for fresh and went on driving the joints. The first fix had made this worse.
-- **Message age** ([#15](https://github.com/yusufdxb/go2-phoenix/pull/15), open). The review of the second fix found smaller gaps of the same kind. They are still on `main`.
+- **Clock steps** ([#13](https://github.com/yusufdxb/go2-phoenix/pull/13)). Timeouts used the wall clock. After a 30 s step back, the motor bridge stopped publishing until the clock caught up, and a dead policy or a lost stop signal went unnoticed.
+- **Resuming after a freeze** ([#14](https://github.com/yusufdxb/go2-phoenix/pull/14)). A bridge that had been frozen for 2 s took the messages queued meanwhile for fresh and went on driving the joints. The first fix had made this worse.
+- **Message age** ([#15](https://github.com/yusufdxb/go2-phoenix/pull/15)). A freeze at the wrong moment or a slow start could still let the bridge follow dead sources for 0.2 s. A bridge that alone lost the robot's state did not stop.
 
 The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, the motors keep their last command, and nothing in this repository catches that.
 
@@ -88,6 +86,7 @@ Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](docs/DEVELOPMEN
 - **Short, straight walks only.** All 12 were at 0.3 m/s for 4 s.
 - **Turns fall short.** Before the retrain, the robot made about a fifth of a commanded turn (two attempts). In MuJoCo, B and C reach 59 % and 71 %; neither has turned on the robot.
 - **Small trial.** The plan calls it exploratory. It was written before the walks but published after them, so GitHub alone cannot confirm the order. B and C were each chosen as the best of several candidates in MuJoCo.
+- **Starting needs care.** Starting the bridge is not safe while another controller is active, and the robot must be supported at every start.
 - **Tape readings** resolve about 1.3 cm and were relayed verbally, not photographed.
 
 ## More

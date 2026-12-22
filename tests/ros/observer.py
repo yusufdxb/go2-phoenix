@@ -6,6 +6,7 @@ Runs in its own process with an unstepped clock. The node under test runs under
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -123,6 +124,8 @@ def main(
     wait_for_motion=False,
     deadman_first=False,
     ready_target=None,
+    ready_outputs=None,
+    resume=(),
 ):
     """If a deadman node is under test, it has to report a held button before anything else is
     started: until it hears the remote it says stop, and the bridge and the policy node obey for
@@ -132,6 +135,8 @@ def main(
     fall silent, those in ``release`` report a released button, further publishers in ``add``
     appear, and ``signals`` [(pid, signal)] are sent. Stopped processes continue after
     ``resume_after`` seconds, and the publishers in ``add`` appear after ``add_after``.
+    ``resume`` names further processes to wake, which froze themselves; ``ready_outputs`` are the
+    outputs to wait for before the start, if not all.
     ``during`` is a second set of ``signals``, ``stop`` and ``release``, ``after`` seconds later:
     what happens while a process is frozen."""
     rclpy.init()
@@ -187,14 +192,19 @@ def main(
     spin_until(time.monotonic() + 1.5)
     feeds += late
 
+    awaited = seen if ready_outputs is None else {n: seen[n] for n in ready_outputs}
+
+    def last_target():
+        return seen["lowcmd"][-1][1][1] if "lowcmd" in awaited else seen["target"][-1][1]
+
     def ready():
         # The policy node sends its default pose while it waits for sensors. ``ready_target`` is
         # what the policy itself asks for, seen at the end of the chain.
-        chain = ready_target is None or abs(seen["lowcmd"][-1][1][1] - ready_target) < 0.01
-        return all(len(v) > 20 for v in seen.values()) and chain
+        chain = ready_target is None or abs(last_target() - ready_target) < 0.01
+        return all(len(v) > 20 for v in awaited.values()) and chain
 
-    spin_until(time.monotonic() + 40.0, lambda: all(seen.values()) and ready())
-    silent = [name for name, v in seen.items() if len(v) <= 20]
+    spin_until(time.monotonic() + 40.0, lambda: all(awaited.values()) and ready())
+    silent = [name for name, v in awaited.items() if len(v) <= 20]
     if not silent and not ready():
         silent = ["the policy's own target"]
     if silent:
@@ -246,8 +256,9 @@ def main(
                 f.msg = RELEASED[f.name]()
     if resume_after is not None:
         spin_until(start + at + resume_after)
-        for pid, _ in signals:
-            os.kill(pid, signal.SIGCONT)
+        for pid in [*(pid for pid, _ in signals), *(pids[name] for name in resume)]:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGCONT)
     spin_until(start + duration)
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
     print(json.dumps({"stalls": stalls, "seen": relative}))

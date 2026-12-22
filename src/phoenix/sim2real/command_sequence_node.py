@@ -49,7 +49,7 @@ from .command_sequence import (
     policy_window_left_s,
     static_problems,
 )
-from .liveness import NodeLiveness
+from .liveness import DeepQueue, NodeLiveness
 from .steady_timer import SteadyTimer
 
 RECORD_SCHEMA = "phoenix-sequence-record/1"
@@ -119,6 +119,7 @@ class SequenceNode:
         self._policy: tuple[int, int] | None = None  # step, receipt
         self._up_ns = time.monotonic_ns()
         self._liveness = NodeLiveness(self.runner.limits.tick_gap_s)
+        self._estop_queue = DeepQueue(self._liveness)
         self._start: dict[str, Any] | None = None
         self._end: dict[str, Any] | None = None
 
@@ -135,7 +136,7 @@ class SequenceNode:
         self._timer = SteadyTimer(self.node, 1.0 / RATE_HZ, self.tick)
 
     def _on_estop(self, msg) -> None:
-        self._estop = (bool(msg.data), self._liveness.arrival_ns())
+        self._estop = (bool(msg.data), self._estop_queue.arrival_ns())
         self.runner.on_estop(bool(msg.data))
 
     def _on_lowstate(self, msg) -> None:
