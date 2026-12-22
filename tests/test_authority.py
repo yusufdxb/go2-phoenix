@@ -292,6 +292,22 @@ def test_a_short_dropout_of_the_remote_is_no_release(world) -> None:
         assert "release the deadman" in world.said() or "lost" in world.said()
 
 
+def test_a_dropout_does_not_stretch_a_short_release(world) -> None:
+    """The button is up for less than two readings, then the radio is away for a moment."""
+    world.start_deadman()
+    world.move(True)
+    world.start_bridge()
+    world.fabric.run_for(2.0)
+    world.move(False)
+    world.fabric.run_for(0.08)
+    world.radio = False
+    world.move(True)
+    world.fabric.run_for(0.42)
+    world.radio = True
+    world.fabric.run_for(1.0)
+    assert "release the deadman" in world.said()
+
+
 def test_of_two_bridges_that_start_together_one_remains_at_most(world) -> None:
     world.start_deadman()
     world.fabric.run_for(1.0)

@@ -270,7 +270,9 @@ class Run:
             self.start("source 2")
         else:
             drives = self.spin(5.0, lambda: len(self.active()) > 25 or self.said("lost"))
-            if name not in ("two bridges",) and frozen is None and not drives:
+            # After a step back a new node may stay undiscovered for as long: an outcome, not a void run.
+            may_wait = name in ("two bridges", "clock step at the press")
+            if not may_wait and frozen is None and not drives:
                 return self.void(f"never drove: {self.states[-1:]}")
         self.spin(rng.uniform(0.0, 0.3))
 
