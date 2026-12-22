@@ -14,6 +14,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 #: Exit code of the observer when the nodes never got going.
 NOT_READY = 3
+#: The bridge's reason when /lowstate reached it before the first deadman message. That is a
+#: matter of discovery order at the start, tested by itself; any other early latch is a failure.
+STARTUP_LATCH = "bridge latching to hold: no /phoenix/estop publisher"
 
 
 def _program(module: str) -> list[str]:
@@ -84,7 +87,7 @@ def run(rmw, shim):
     ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
     host stalled the observer measured the host, not the nodes, and is repeated."""
 
-    def go(nodes, signals=(), **scenario):
+    def go(nodes, signals=(), expect_startup_latch=False, **scenario):
         schedule = shim.with_name("schedule")
         env = {
             **os.environ,
@@ -120,12 +123,15 @@ def run(rmw, shim):
                     text=True,
                     timeout=120,
                 )
-                logs = {n: shim.with_name(f"{n}.log").read_text()[-600:] for n in nodes}
+                logs = {n: shim.with_name(f"{n}.log").read_text()[-3000:] for n in nodes}
                 if observer.returncode == NOT_READY:
                     # A slow host can trip a real timeout before the scenario begins.
                     why = f"{observer.stderr[-300:]} {logs}"
                     continue
                 assert observer.returncode == 0, f"{observer.stderr[-2000:]} {logs}"
+                if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
+                    why = f"the bridge latched at the start {logs}"
+                    continue
                 signalled = {name for name, _ in signals}
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died}"

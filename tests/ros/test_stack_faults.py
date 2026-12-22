@@ -150,6 +150,7 @@ def test_bridge_started_before_the_deadman_stays_in_hold(run, offset) -> None:
         offset=offset,
         duration=DURATION,
         add=["estop"],
+        expect_startup_latch=True,
     )
     assert commands(seen, 0.0) == {HOLD}
 
