@@ -10,42 +10,34 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Dry-run by default.** Without ``--live``, publishes to ``/lowcmd_dry``
   only. No motors move. ``--live`` must be passed explicitly per run; there
   is no config toggle and no env var.
-* **Before every start: no other controller active, robot supported.** Not only after a
-  latch. The bridge takes the motors by itself: without a deadman it sends hold at
-  ``hold_kp`` about 1.3 s after its start, and a "stop" from the deadman makes it send hold
-  at once. If the previous controller has already let go, nothing commands the motors until
-  then. If it has not, two controllers command them.
+* **Before every start: no other controller active, robot supported.** The bridge sends hold
+  as soon as it has settled and heard the deadman, or has waited 0.8 s for it. If the previous
+  controller has already let go, nothing commands the motors until then.
+* **Follows nobody without a new press.** After its start it waits until the operator has let go
+  of the deadman and pressed it again, then for the policy node, which is started after the
+  press. Any loss of control is final for this process: button up, targets older than
+  ``watchdog_s``, a second or replaced publisher, a freeze, ... A new run is a new process and
+  a new press. See ``authority.py`` and ``docs/command_ownership.md``.
+* **Does not drop the robot.** After a loss it keeps the last target for a second, lowers the
+  robot to the folded pose and holds that. Ctrl-C does the same before the process ends; a
+  second Ctrl-C ends it at once. A silent bridge most likely means limp motors.
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
-  silent. If LowState is older than ``watchdog_s``, it latches hold: targets must not be
-  clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
+  silent. If LowState is older than ``watchdog_s``, control is lost: targets must not
+  be clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
   pause of about 0.16 s can be enough, also of the bridge itself with every source alive.
-* **Starts slowly on purpose.** For the first 0.5 s it takes no target and no "held" and
-  sends nothing: what waited in the queues may be from a node that has died since.
+* **Starts slowly on purpose.** For the first 0.5 s it takes no message and sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
   from the last measured joint position. Matches the ``_clip_to_limits``
   behaviour already in ros2_policy_node.
-* **Stale-command watchdog.** If no new policy command has arrived in
-  ``watchdog_s`` seconds (default 0.2 s = 2×5 control periods at 50 Hz),
-  the bridge holds the last measured joint positions with softer gains
-  (``hold_kp``, ``hold_kd``) so the robot doesn't collapse when the policy
-  stops or is estopped. After such a gap it follows from the second target on: a policy
-  node that was frozen while sending gets one old target out when it wakes.
-* **Respects /phoenix/estop.** If the estop publisher goes True, the bridge
-  immediately switches to hold-current regardless of policy output. The
-  policy node itself also enforces this, but the bridge double-checks
-  because the policy may have already crashed.
 * **One writer per topic, and always the same one.** A second or a replaced publisher of
-  the joint targets, of the estop heartbeat or of the output topic latches hold: targets
-  of two controllers must not mix, and another ``False`` heartbeat must not stand in for a
-  dead deadman. So a restarted policy or deadman node always needs a restarted bridge. The
-  graph is read every 0.2 s, and the latch cannot silence another ``/lowcmd`` writer.
-* **A latch does not stop the policy.** A restarted bridge follows a policy that is still
-  running at once, from whatever posture the robot is in. Before a restart: zero command,
-  robot supported, policy node stopped. See ``docs/DEVELOPMENT.md``, "After a latch".
-* **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and the
-  motors are left with its last command. Only the robot's own remote is left then. When it
-  runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
-  targets and deadman alike, says nothing about now. If it froze while sending, that one
+  the joint targets, of the deadman's two topics or of the output topic ends control. The
+  graph is read every 0.2 s. Nothing here can silence another ``/lowcmd`` writer: this bridge
+  then holds instead of lowering the robot against it. A bridge that finds another writer
+  right after its own start withdraws.
+* **Tells the operator.** State and reason are on ``/phoenix/bridge_state``.
+* **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and only the
+  robot's own remote is left. When it runs again after more than ``watchdog_s``, control is
+  lost: whatever queued up meanwhile, targets and deadman alike, says nothing about now. If it froze while sending, that one
   command still gets out first: decided before the freeze, at ``kp``, clipped around the
   posture of that time. Hold follows with the next tick, a few milliseconds later.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
@@ -56,7 +48,7 @@ Safety posture (this is a hardware-actuation node — read carefully):
 Usage on the Jetson::
 
     # Terminal A: GO2 driver (provides /lowstate, consumes /lowcmd)
-    # Terminal B: estop publisher (deadman)
+    # Terminal B: deadman node, for the remote or a joystick
     # Terminal C: this bridge — DRY RUN (default)
     python3 -m phoenix.sim2real.lowcmd_bridge_node
     # Verify /lowcmd_dry is publishing with sane values, joints permuted
@@ -69,6 +61,7 @@ Usage on the Jetson::
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
 import time
 from dataclasses import dataclass
@@ -78,11 +71,14 @@ from typing import Any
 import numpy as np
 import rclpy
 import yaml
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Bool, Float64MultiArray
+from rclpy.signals import SignalHandlerOptions
+from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState
 
+from phoenix.sim2real.authority import INPUT_TOPIC, STATE_TOPIC, Authority, Response
 from phoenix.sim2real.liveness import DeepQueue, NodeLiveness
 from phoenix.sim2real.motor_crc import (
     PHOENIX_FOR_MOTOR,
@@ -103,6 +99,12 @@ from phoenix.sim2real.steady_timer import SteadyTimer
 
 #: How often the ROS graph is checked for a second writer.
 CONTENTION_CHECK_S = 0.2
+#: Targets in a row, none later than the watchdog, before the first one is followed. A policy
+#: node that stalls gets one or two old ones out when it wakes.
+STEADY_TARGETS = 5
+#: A bridge that has just started takes it that another writer was there first.
+NEWCOMER_S = 2.0
+STATE_EVERY_S = 0.5
 
 
 @dataclass
@@ -139,10 +141,19 @@ class LowCmdBridge(Node):
 
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
-        self._targets_flow = False  # more than one since the last gap
+        self._targets_in_a_row = 0
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
-        self._estop_latched: bool = False
+        self._up: float | None = None  # cosine of the tilt
+        self._authority = Authority(cfg.estop_timeout_s)
+        self._response = Response(cfg.hold_kp, cfg.hold_kd, 1.0 / cfg.rate_hz)
+        self._last_target_unitree: np.ndarray | None = None  # sent with authority
+        self._first_frame_ns: int | None = None
+        self._withdrawn = False
+        self._other_writer = False
+        self._stopping = False
+        self._state_text = ""
+        self._state_ns = 0
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
         # value left over from a publisher that has since died.
@@ -150,8 +161,9 @@ class LowCmdBridge(Node):
         self._last_estop_ns: int | None = None
         out_topic = cfg.live_topic if cfg.live else cfg.dry_topic
         #: Every publisher ever seen per topic, by GID: a replaced one counts as a second.
+        self._out_topic = out_topic
         self._writers: dict[str, set] = {
-            topic: set() for topic in (cfg.cmd_topic, cfg.estop_topic, out_topic)
+            topic: set() for topic in (cfg.cmd_topic, cfg.estop_topic, INPUT_TOPIC, out_topic)
         }
         self._contention_every = max(1, round(cfg.rate_hz * CONTENTION_CHECK_S))
         self._ticks = 0
@@ -185,6 +197,9 @@ class LowCmdBridge(Node):
         )
         self._sub_estop = self.create_subscription(Bool, cfg.estop_topic, self._on_estop, qos_be)
 
+        self._sub_input = self.create_subscription(UInt8, INPUT_TOPIC, self._on_input, newest)
+
+        self._state_pub = self.create_publisher(String, STATE_TOPIC, 1)
         self._pub = self.create_publisher(LowCmd, out_topic, qos_be)
         self._timer = SteadyTimer(self, 1.0 / cfg.rate_hz, self._tick)
 
@@ -196,16 +211,31 @@ class LowCmdBridge(Node):
             f"clip={MAX_DELTA_PER_STEP_RAD} rad/step"
         )
 
+    def _lose(self, why: str) -> None:
+        """Authority is gone for good, whether it was granted yet or not."""
+        if not self._authority.lose(why):
+            return
+        self.get_logger().error(f"control lost: {why}")
+        if self._last_target_unitree is not None:
+            self._response.lost(self._last_target_unitree, time.monotonic_ns())
+
     def _still_running(self) -> bool:
-        """False, and latched, if this process was away for longer than the watchdog."""
+        """False, and control lost, if this process was away for longer than the watchdog."""
         if self._liveness.running():
             return True
-        if not self._estop_latched:
-            self.get_logger().error(
-                f"bridge latching to hold: this node did not run for {self._liveness.away_s:.2f} s"
-            )
-            self._estop_latched = True
+        self._lose(f"this node did not run for {self._liveness.away_s:.2f} s")
         return False
+
+    def request_stop(self) -> None:
+        """Ctrl-C or SIGTERM: put the robot down before the process ends."""
+        self._stopping = True
+        self._lose("this node was asked to stop")
+
+    @property
+    def finished(self) -> bool:
+        return self._stopping and (
+            self._withdrawn or self._last_target_unitree is None or self._response.folded
+        )
 
     # --- subscriptions ------------------------------------------------------
 
@@ -219,9 +249,7 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(arr)):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
-        # A policy node that was frozen while sending gets that one old target out when it wakes,
-        # and nothing after it. So one target after a gap is not followed yet.
-        self._targets_flow = not self._targets_had_stopped()
+        self._targets_in_a_row = 1 if self._targets_had_stopped() else self._targets_in_a_row + 1
         self._last_cmd_phoenix = arr
         self._last_cmd_time_ns = self._liveness.arrival_ns()
 
@@ -232,6 +260,9 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(q)):
             self.get_logger().warn("LowState has NaN in motor_state.q; discarding")
             return
+        w, x, y, z = (float(v) for v in msg.imu_state.quaternion)
+        valid = 0.9 < w * w + x * x + y * y + z * z < 1.1
+        self._up = 1.0 - 2.0 * (x * x + y * y) if valid else None
         self._last_measured_unitree = q
         self._last_state_ns = self._liveness.arrival_ns()
 
@@ -241,11 +272,13 @@ class LowCmdBridge(Node):
         if self._liveness.usable():
             self._last_estop_value = bool(msg.data)
             self._last_estop_ns = arrival_ns
-        # A stop counts at any time, also during the start.
-        if msg.data and not self._estop_latched:
-            self.get_logger().warn("/phoenix/estop True; bridge latching to hold")
-        if msg.data:
-            self._estop_latched = True
+        if msg.data and self._authority.granted:
+            self._lose("the deadman says stop")
+
+    def _on_input(self, msg: UInt8) -> None:
+        self._still_running()
+        if self._liveness.usable():
+            self._authority.on_input(int(msg.data), self._liveness.arrival_ns())
 
     # --- tick ---------------------------------------------------------------
 
@@ -259,58 +292,105 @@ class LowCmdBridge(Node):
             return
 
         now_ns = time.monotonic_ns()
-        if not self._estop_latched and self._is_starting(now_ns):
+        if self._is_starting(now_ns):
             return
+        self._tell(now_ns)
 
         self._ticks += 1
-        if self._ticks % self._contention_every == 0:
-            self._check_single_writers()
+        if self._withdrawn:
+            return
+        if self._first_frame_ns is None or self._ticks % self._contention_every == 0:
+            self._check_single_writers(now_ns)
+        self._check_sources(now_ns)
+        if self._may_follow(now_ns):
+            target = self._policy_target()
+            self._last_target_unitree = target
+            self._publish(target, self._cfg.kp, self._cfg.kd)
+            return
+        self._publish(
+            *self._response.command(
+                now_ns,
+                self._last_measured_unitree,
+                self._last_state_ns,
+                self._up,
+                self._other_writer,
+            )
+        )
 
-        # Fail-closed estop: stale heartbeat ≡ estop True. The latch is
-        # sticky once flipped so a recovering publisher can't lift it.
-        estop_signal = estop_is_active(
+    def _check_sources(self, now_ns: int) -> None:
+        # Fail-closed: a stale heartbeat of the deadman counts as a stop.
+        heard = self._last_estop_ns
+        if sensor_is_stale(
+            last_msg_received_ns=heard, now_ns=now_ns, timeout_s=self._cfg.estop_timeout_s
+        ):
+            self._lose("no deadman publisher" if heard is None else "the deadman went silent")
+        # Without the measured posture, targets would be clipped around an old one.
+        if sensor_is_stale(
+            last_msg_received_ns=self._last_state_ns,
+            now_ns=now_ns,
+            timeout_s=self._cfg.watchdog_s,
+        ):
+            self._lose("stale /lowstate")
+        if self._last_target_unitree is not None and self._is_command_stale(now_ns):
+            self._lose("the joint targets stopped")
+
+    def _may_follow(self, now_ns: int) -> bool:
+        a = self._authority
+        if a.pressed and not (a.granted or a.lost) and not self._stop_or_stale(now_ns):
+            if self._is_command_stale(now_ns):
+                self._check_single_writers(now_ns)
+                a.grant()
+                self._targets_in_a_row = 0
+            else:
+                a.refuse("joint targets arrived before the press: stop the policy node")
+                self.get_logger().warn(a.refusal)
+        if not a.granted or self._is_command_stale(now_ns):
+            return False
+        if self._last_target_unitree is not None:
+            return True
+        if self._targets_in_a_row < STEADY_TARGETS:
+            return False
+        self._check_single_writers(now_ns)  # nobody else at the moment of the handover
+        return a.granted
+
+    def _stop_or_stale(self, now_ns: int) -> bool:
+        return estop_is_active(
             last_msg_received_ns=self._last_estop_ns,
             latest_value=self._last_estop_value,
             now_ns=now_ns,
             timeout_s=self._cfg.estop_timeout_s,
         )
-        if estop_signal and not self._estop_latched:
-            reason = (
-                "no /phoenix/estop publisher"
-                if self._last_estop_ns is None
-                else "stale estop heartbeat"
-            )
-            self.get_logger().warn(f"bridge latching to hold: {reason}")
-            self._estop_latched = True
 
-        # Without the measured posture, targets would be clipped around an old one.
-        if not self._estop_latched and sensor_is_stale(
-            last_msg_received_ns=self._last_state_ns,
-            now_ns=now_ns,
-            timeout_s=self._cfg.watchdog_s,
-        ):
-            self.get_logger().error("bridge latching to hold: stale /lowstate")
-            self._estop_latched = True
+    def _policy_target(self) -> np.ndarray:
+        # Reorder to Unitree motor layout, then clip vs measured with the helper of the policy node.
+        target = np.array(
+            [self._last_cmd_phoenix[PHOENIX_FOR_MOTOR[k]] for k in range(12)], dtype=np.float32
+        )
+        return per_step_clip_array(
+            target, self._last_measured_unitree, MAX_DELTA_PER_STEP_RAD
+        ).astype(np.float32, copy=False)
 
-        use_hold = self._estop_latched or self._is_command_stale(now_ns) or not self._targets_flow
-        if use_hold or self._last_cmd_phoenix is None:
-            target_unitree = self._last_measured_unitree.copy()
-            kp, kd = self._cfg.hold_kp, self._cfg.hold_kd
+    def _tell(self, now_ns: int) -> None:
+        """State and reason for the operator, at every change and every ``STATE_EVERY_S``."""
+        a = self._authority
+        if a.lost:
+            phase = "sending nothing" if self._withdrawn else self._response.phase
+            text = f"lost ({phase}): {a.lost}. "
+            if self._other_writer and not self._withdrawn:
+                text += f"ANOTHER WRITER ON {self._out_topic}: stop it. "
+            text += "New run: stop the policy node, restart this bridge, release and press."
+        elif self._last_target_unitree is not None:
+            text = "driving"
+        elif a.granted:
+            text = "granted: start the policy node, keep the deadman pressed"
         else:
-            phoenix_vec = self._last_cmd_phoenix
-            # Reorder to Unitree motor layout.
-            target_unitree = np.array(
-                [phoenix_vec[PHOENIX_FOR_MOTOR[k]] for k in range(12)],
-                dtype=np.float32,
-            )
-            # Clip per-step delta vs measured. Shared helper with the
-            # policy node — see phoenix.sim2real.safety.
-            target_unitree = per_step_clip_array(
-                target_unitree, self._last_measured_unitree, MAX_DELTA_PER_STEP_RAD
-            ).astype(np.float32, copy=False)
-            kp, kd = self._cfg.kp, self._cfg.kd
-
-        self._publish(target_unitree, kp, kd)
+            text = f"waiting: {a.waiting_for()}"
+        if text != self._state_text:
+            self.get_logger().info(text)
+        elif now_ns - self._state_ns < STATE_EVERY_S * 1e9:
+            return
+        self._state_text, self._state_ns = text, now_ns
+        self._state_pub.publish(String(data=text))
 
     def _is_starting(self, now_ns: int) -> bool:
         """Silent until this node has settled, and then until the first deadman message, which
@@ -321,19 +401,21 @@ class LowCmdBridge(Node):
         waited_s = (now_ns - settled_ns) / 1e9
         return self._last_estop_ns is None and waited_s <= self._cfg.estop_timeout_s
 
-    def _check_single_writers(self) -> None:
-        if self._estop_latched:
-            return
-        for topic in self._writers:
-            writers = self._writers[topic]
-            writers.update(
-                tuple(info.endpoint_gid) for info in self.get_publishers_info_by_topic(topic)
-            )
-            if len(writers) > 1:
-                self.get_logger().error(
-                    f"bridge latching to hold: second or replaced publisher on {topic}"
-                )
-                self._estop_latched = True
+    def _check_single_writers(self, now_ns: int) -> None:
+        for topic, ever in self._writers.items():
+            now = {tuple(info.endpoint_gid) for info in self.get_publishers_info_by_topic(topic)}
+            ever |= now
+            if topic == self._out_topic:
+                self._other_writer = len(now) > 1
+            if len(ever) > 1:
+                self._lose(f"second or replaced publisher on {topic}")
+        first = self._first_frame_ns
+        newcomer = first is None or now_ns - first < NEWCOMER_S * 1e9
+        if self._other_writer and newcomer and self._last_target_unitree is None:
+            # The other one may be carrying the robot. Hold would disturb it, silence does not.
+            self._lose(f"another writer on {self._out_topic}, this bridge withdraws")
+            self._withdrawn = True
+            self.destroy_publisher(self._pub)
 
     def _targets_had_stopped(self) -> bool:
         return self._is_command_stale(time.monotonic_ns())
@@ -375,9 +457,13 @@ class LowCmdBridge(Node):
             msg.motor_cmd[i].kd = kd
         msg.crc = crc
 
-        # Frozen since this tick began: the target is from before. The next tick sends hold.
-        if not self._estop_latched and not self._still_running():
+        if self._withdrawn:
             return
+        # Frozen since this tick began: the target is from before. The next tick sends hold.
+        if not self._authority.lost and not self._still_running():
+            return
+        if self._first_frame_ns is None:
+            self._first_frame_ns = time.monotonic_ns()
         self._pub.publish(msg)
 
 
@@ -412,7 +498,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--watchdog-s",
         type=float,
         default=0.2,
-        help="seconds without a policy command before falling back to hold (default 0.2)",
+        help="seconds without a policy command before control is lost (default 0.2)",
     )
     p.add_argument(
         "--estop-timeout-s",
@@ -476,12 +562,18 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     cfg = _build_config(args)
 
-    rclpy.init()
+    stops: list[int] = []
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, lambda number, _frame: stops.append(number))
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     node = LowCmdBridge(cfg)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+        while not (node.finished or len(stops) > 1):
+            executor.spin_once(timeout_sec=0.1)
+            if stops:
+                node.request_stop()
     finally:
         node.destroy_node()
         if rclpy.ok():

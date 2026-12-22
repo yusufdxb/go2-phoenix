@@ -77,6 +77,11 @@ def bridge_module(monkeypatch):
 
     rclpy_node.Node = _Node
 
+    rclpy_executors = types.ModuleType("rclpy.executors")
+    rclpy_executors.SingleThreadedExecutor = None
+    rclpy_signals = types.ModuleType("rclpy.signals")
+    rclpy_signals.SignalHandlerOptions = None
+
     rclpy_qos = types.ModuleType("rclpy.qos")
 
     class _QoS:
@@ -104,7 +109,7 @@ def bridge_module(monkeypatch):
     class _Float64MultiArray:
         data: list = []
 
-    std_msgs_msg.Bool = _Bool
+    std_msgs_msg.Bool = std_msgs_msg.String = std_msgs_msg.UInt8 = _Bool
     std_msgs_msg.Float64MultiArray = _Float64MultiArray
 
     unitree = types.ModuleType("unitree_go")
@@ -134,6 +139,8 @@ def bridge_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "rclpy", rclpy)
     monkeypatch.setitem(sys.modules, "rclpy.node", rclpy_node)
     monkeypatch.setitem(sys.modules, "rclpy.qos", rclpy_qos)
+    monkeypatch.setitem(sys.modules, "rclpy.executors", rclpy_executors)
+    monkeypatch.setitem(sys.modules, "rclpy.signals", rclpy_signals)
     monkeypatch.setitem(sys.modules, "std_msgs", std_msgs)
     monkeypatch.setitem(sys.modules, "std_msgs.msg", std_msgs_msg)
     monkeypatch.setitem(sys.modules, "unitree_go", unitree)

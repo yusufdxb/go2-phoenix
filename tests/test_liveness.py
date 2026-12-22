@@ -134,13 +134,13 @@ def test_every_node_logs_why_it_does_not_settle(monkeypatch, tmp_path, name, cap
     stack = Stack(monkeypatch, tmp_path)
     modules, said = stack.modules, []
     node, tick = {
-        "bridge": lambda: (stack.bridge, stack.bridge._tick),
+        "bridge": lambda: _new_bridge(stack),
         "policy": lambda: (stack.policy, stack.policy._control_step),
         "deadman": lambda: _with(modules["deadman_joy_node"].DeadmanNode(4, 0.2, 10.0, "/e")),
         "remote": lambda: _with(
             modules["wireless_estop_node"].WirelessEstopNode(2, 0.2, 10.0, "/e")
         ),
-        "state": lambda: _with(stack.lowstate_bridge),
+        "state": lambda: _with(modules["lowstate_bridge_node"].LowStateBridge()),
     }[name]()
     quiet = lambda *_: None  # noqa: E731
     node.get_logger = lambda: Obj(info=quiet, error=quiet, warn=said.append)
@@ -153,6 +153,13 @@ def test_every_node_logs_why_it_does_not_settle(monkeypatch, tmp_path, name, cap
 
 def _with(node):
     return node, node._note_tick
+
+
+def _new_bridge(stack, *args):
+    module = stack.modules["lowcmd_bridge_node"]
+    argv = ["--config", str(stack.config_path), *args]
+    bridge = module.LowCmdBridge(module._build_config(module._parse_args(argv)))
+    return bridge, bridge._tick
 
 
 def test_a_message_is_as_old_as_it_can_be(stack) -> None:
@@ -213,7 +220,7 @@ def test_no_node_stamps_a_message_with_the_time_of_its_callback(name) -> None:
 @pytest.mark.parametrize("first", ["target", "estop", "tick"])
 def test_bridge_latches_whatever_it_serves_first(stack, first) -> None:
     bridge = stack.bridge
-    assert not bridge._estop_latched
+    assert bridge._authority.granted
     stack.fabric.now_ns += 2 * NS
     calls = {
         "target": lambda: bridge._on_cmd(_target(stack)),
@@ -221,12 +228,12 @@ def test_bridge_latches_whatever_it_serves_first(stack, first) -> None:
         "tick": bridge._tick,
     }
     calls.pop(first)()
-    assert bridge._estop_latched
+    assert bridge._authority.lost
     for call in calls.values():
         call()
-    before = len(stack.lowcmd)
+    since = stack.fabric.now_ns
     stack.fabric.run_for(1.0)
-    assert max(d for _, d in stack.lowcmd[before:]) < 0.02
+    assert not stack.driven(since) and stack.gains[-1][0] > since
 
 
 def test_bridge_does_not_send_a_target_it_prepared_before_a_freeze(stack, monkeypatch) -> None:
@@ -240,70 +247,65 @@ def test_bridge_does_not_send_a_target_it_prepared_before_a_freeze(stack, monkey
     monkeypatch.setattr(module, "compute_crc", frozen_crc)
     before = len(stack.lowcmd)
     bridge._tick()
-    assert len(stack.lowcmd) == before and bridge._estop_latched
+    assert len(stack.lowcmd) == before and bridge._authority.lost
 
 
 def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:
-    """Shorter than the limit: no latch, but the target is not taken for new either."""
+    """Shorter than the limit: control stays, but the target is not taken for new either."""
     bridge = stack.bridge
     stack.fabric.dead.add("phoenix_policy_node")
     bridge._tick()
     ticked = stack.fabric.now_ns
     stack.fabric.now_ns += round(0.15 * NS)
     bridge._on_cmd(_target(stack))
-    assert not bridge._estop_latched and bridge._last_cmd_time_ns <= ticked
+    assert bridge._authority.granted and bridge._last_cmd_time_ns <= ticked
 
 
-def test_one_target_after_a_gap_is_not_followed(stack) -> None:
+def test_old_targets_of_a_policy_that_wakes_are_not_followed(monkeypatch, tmp_path) -> None:
+    """After the press. A stalled policy node gets up to two old targets out, then nothing."""
+    stack = Stack(monkeypatch, tmp_path, policy_starts=False)
     fabric, bridge = stack.fabric, stack.bridge
-    fabric.dead.add("phoenix_policy_node")
-    fabric.run_for(1.0)
-    start = len(stack.lowcmd)
-    bridge._on_cmd(_target(stack))
-    fabric.run_for(0.5)
-    assert not bridge._estop_latched
-    assert max(d for _, d in stack.lowcmd[start:]) < 0.02
-    start = len(stack.lowcmd)
-    fabric.every(50, lambda: bridge._on_cmd(_target(stack)), "source")
-    fabric.run_for(0.1)
-    assert max(d for _, d in stack.lowcmd[start:]) > 0.05  # a flow of them is
+    topic = stack.cfg["topics"]["joint_command"]
+    fabric.pubs[topic].append("source")
+    for burst in (1, 2, stack.modules["lowcmd_bridge_node"].STEADY_TARGETS - 1):
+        since = fabric.now_ns
+        for _ in range(burst):
+            fabric.publish(topic, _target(stack))
+            fabric.run_for(0.02)
+        fabric.run_for(0.5)
+        assert bridge._authority.granted and not stack.driven(since)
+    since = fabric.now_ns
+    fabric.every(50, lambda: fabric.publish(topic, _target(stack)), "source")
+    fabric.run_for(0.2)
+    assert stack.driven(since)
 
 
+@pytest.mark.parametrize("stall_s", [0.05, 0.12, 0.16, 0.19])
 @pytest.mark.parametrize("who", ["phoenix_policy_node", "phoenix_lowcmd_bridge"])
-def test_control_returns_by_itself_after_a_stall_below_the_limit(
-    monkeypatch, tmp_path, who
-) -> None:
-    """Hold for old targets is not latched. When targets flow again the bridge follows them at once,
-    from hold and without a stand-up. Documented in docs/DEVELOPMENT.md; a change of this has to be
-    a decision."""
-    held, latched = 0, 0
+def test_control_never_returns_by_itself_after_a_stall(monkeypatch, tmp_path, who, stall_s) -> None:
+    """Whatever the length of the stall: either the bridge never let go, or it never drives again."""
+    lost = 0
     for phase in range(0, 20, 2):
         (tmp_path / str(phase)).mkdir()
         with monkeypatch.context() as m:
             stack = Stack(m, tmp_path / str(phase))
-            fabric, gains = stack.fabric, []
-            fabric.subs["/lowcmd"].append(
-                ("probe", lambda msg, g=gains: g.append(msg.motor_cmd[0].kp))
-            )
-            fabric.run_for(2.0 + phase / 1000)
-            assert gains[-1] == 25.0
-            gains.clear()
-            fabric.paused.add(who)
-            fabric.run_for(0.16)
-            fabric.paused.clear()
-            fabric.run_for(1.0)
-            latched += stack.bridge._estop_latched
-            held += 20.0 in gains
-            assert set(gains) <= {20.0, 25.0}  # never another gain: there is no stand-up
-            assert gains[-1] == (20.0 if stack.bridge._estop_latched else 25.0)
-    print(who, "held:", held, "latched:", latched, "of 10")
-    assert latched < 10
+            stack.fabric.run_for(2.0 + phase / 1000)
+            assert stack.gains[-1][1] == 25.0
+            start = len(stack.gains)
+            stack.fabric.paused.add(who)
+            stack.fabric.run_for(stall_s)
+            stack.fabric.paused.clear()
+            stack.fabric.run_for(1.0)
+            driving = [kp == 25.0 for _, kp in stack.gains[start:]]
+            assert driving == sorted(driving, reverse=True)
+            assert driving[-1] == (stack.bridge._authority.lost is None)
+            lost += not driving[-1]
+    print(who, stall_s, "lost:", lost, "of 10")
+    assert lost == 0 if stall_s < 0.1 else True
 
 
 def test_bridge_uses_the_shorter_of_its_two_timeouts(stack) -> None:
-    module = stack.modules["lowcmd_bridge_node"]
-    argv = ["--config", str(stack.config_path), "--watchdog-s", "0.4", "--estop-timeout-s", "0.15"]
-    bridge = module.LowCmdBridge(module._build_config(module._parse_args(argv)))
+    bridge, _ = _new_bridge(stack, "--watchdog-s", "0.4", "--estop-timeout-s", "0.15")
     stack.fabric.run_for(1.0)
     stack.fabric.now_ns += round(0.16 * NS)
     assert not bridge._still_running()
@@ -313,9 +315,9 @@ def test_bridge_latches_when_it_alone_loses_the_robot_state(stack) -> None:
     subscribers = stack.fabric.subs["/lowstate"]
     subscribers[:] = [s for s in subscribers if s[0] != "phoenix_lowcmd_bridge"]
     stack.fabric.run_for(0.15)
-    assert not stack.bridge._estop_latched
+    assert stack.bridge._authority.granted
     stack.fabric.run_for(0.15)
-    assert stack.bridge._estop_latched and not stack.policy._estopped
+    assert stack.bridge._authority.lost and not stack.policy._estopped
 
 
 @pytest.mark.parametrize("name", ["wireless_estop_node", "deadman_joy_node"])

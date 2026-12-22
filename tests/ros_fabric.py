@@ -37,8 +37,8 @@ class Obj:
 
 def _message(factory):
     class Msg(Obj):
-        def __init__(self):
-            super().__init__(**factory())
+        def __init__(self, **kw):
+            super().__init__(**{**factory(), **kw})
 
     return Msg
 
@@ -50,6 +50,8 @@ def _motors(n, *fields):
 MESSAGES = {
     "std_msgs": {
         "Bool": lambda: {"data": False},
+        "String": lambda: {"data": ""},
+        "UInt8": lambda: {"data": 0},
         "Float64MultiArray": lambda: {"data": []},
         "Int64MultiArray": lambda: {"data": []},
     },
@@ -70,7 +72,7 @@ MESSAGES = {
         "WirelessController": lambda: {"keys": 2},
         "LowState": lambda: {
             "motor_state": _motors(20, "q", "dq", "tau_est", "temperature"),
-            "imu_state": Obj(),
+            "imu_state": Obj(quaternion=[1.0, 0.0, 0.0, 0.0]),
             "bms_state": Obj(soc=0),
             "tick": 0,
         },
@@ -92,11 +94,37 @@ class Fabric:
         self.timers = []  # [next_ns, period_ns, node, callback]
         self.dead = set()
         self.paused = set()
+        self.depth = {}  # (node, topic) -> queue depth
+        self.waiting = {}  # frozen node -> {topic: [(callback, message)]}
+        self.names = defaultdict(int)
+        self.visible_ns = {}  # node -> from when on the graph shows it
+        self.ghosts = {}  # killed node -> until when the graph still shows it
 
     def publish(self, topic, msg) -> None:
         for node, cb in list(self.subs[topic]):
-            if node not in self.dead and node not in self.paused:
+            if node in self.waiting and node not in self.dead:
+                queue = self.waiting[node][topic]
+                queue.append((cb, msg))
+                del queue[: -self.depth.get((node, topic), 1)]
+            elif node not in self.dead and node not in self.paused:
                 cb(msg)
+
+    # ``paused`` nodes lose their messages. A frozen one finds the newest in its queues.
+
+    def freeze(self, node) -> None:
+        self.waiting[node] = defaultdict(list)
+
+    def wake(self, node) -> None:
+        """Timers may come before or after the queued messages: call at a random phase."""
+        for queue in self.waiting.pop(node).values():
+            for cb, msg in queue:
+                if node not in self.dead:
+                    cb(msg)
+
+    def shown(self, node) -> bool:
+        if node in self.dead:
+            return self.now_ns < self.ghosts.get(node, 0)
+        return self.now_ns >= self.visible_ns.get(node, 0)
 
     def every(self, hz, cb, node="world") -> None:
         # A different phase per timer: the nodes are not synchronised.
@@ -114,7 +142,7 @@ class Fabric:
                 return
             self.now_ns = max(self.now_ns, timer[0])  # a test may have jumped ahead
             timer[0] += timer[1]
-            if timer[2] not in self.dead and timer[2] not in self.paused:
+            if not {timer[2]} & (self.dead | self.paused | self.waiting.keys()):
                 timer[3]()
 
     def run_for(self, seconds, stop=lambda: False) -> None:
@@ -124,9 +152,12 @@ class Fabric:
 def _fake_node_class(fabric):
     class Node:
         def __init__(self, name):
-            self._name = name
+            # A second process with the same node name is another identity.
+            fabric.names[name] += 1
+            self._name = name if fabric.names[name] == 1 else f"{name}#{fabric.names[name]}"
 
-        def create_subscription(self, _type, topic, cb, _qos):
+        def create_subscription(self, _type, topic, cb, qos):
+            fabric.depth[self._name, topic] = qos["depth"] if isinstance(qos, dict) else qos
             fabric.subs[topic].append((self._name, cb))
 
         def create_publisher(self, _type, topic, _qos):
@@ -136,19 +167,20 @@ def _fake_node_class(fabric):
                 if self._name not in fabric.dead:
                     fabric.publish(topic, msg)
 
-            return Obj(publish=send)
+            return Obj(publish=send, topic=topic)
+
+        def destroy_publisher(self, publisher):
+            fabric.pubs[publisher.topic].remove(self._name)
 
         def create_timer(self, period, cb):
             fabric.every(1.0 / period, cb, self._name)
 
         def count_publishers(self, topic):
-            return sum(1 for n in fabric.pubs[topic] if n not in fabric.dead)
+            return sum(1 for n in fabric.pubs[topic] if fabric.shown(n))
 
         def get_publishers_info_by_topic(self, topic):
             return [
-                Obj(endpoint_gid=list(n.encode()))
-                for n in fabric.pubs[topic]
-                if n not in fabric.dead
+                Obj(endpoint_gid=list(n.encode())) for n in fabric.pubs[topic] if fabric.shown(n)
             ]
 
         def get_logger(self):
@@ -198,7 +230,13 @@ class Stack:
     """Robot model, deadman, both bridges, policy node and sequence node."""
 
     def __init__(
-        self, monkeypatch, tmp_path: Path, policy: dict | None = None, follow: float = 1.0
+        self,
+        monkeypatch,
+        tmp_path: Path,
+        policy: dict | None = None,
+        follow: float = 1.0,
+        policy_starts: bool = True,
+        bare: bool = False,
     ) -> None:
         self.fabric = fabric = Fabric()
         self.tmp = tmp_path
@@ -220,21 +258,36 @@ class Stack:
         self.fed: list[tuple[int, tuple, bool]] = []
         self.sent: list[tuple[int, tuple]] = []
         self.lowcmd: list[tuple[int, float]] = []
+        self.gains: list[tuple[int, float]] = []
         self.truth: dict[int, np.ndarray] = {}  # joint sample by receipt time
 
         fabric.every(100, self._lowstate)
-        fabric.every(10, self._deadman)
         fabric.subs["/lowcmd"].append(("robot", self._on_lowcmd))
+        if bare:  # the test starts its own nodes
+            return
+        fabric.pubs["/phoenix/estop"].append("deadman")
+        fabric.pubs["/phoenix/deadman_input"].append("deadman")
+        fabric.every(10, self._deadman)
         fabric.subs["/cmd_vel"].append(("probe", self._on_cmd_vel))
         bridge = self.modules["lowcmd_bridge_node"]
         self.lowstate_bridge = self.modules["lowstate_bridge_node"].LowStateBridge()
         args = bridge._parse_args(["--config", str(self.config_path), "--live"])
         self.bridge = bridge.LowCmdBridge(bridge._build_config(args))
-        self.log = tmp_path / "run.parquet"
-        self.policy = self.modules["ros2_policy_node"]._PhoenixPolicyNode(
-            self.cfg, self.onnx, log_parquet=self.log, config_path=self.config_path
+        # The operator's part: the policy node starts only after a release and a press.
+        self.states: list[str] = []
+        fabric.subs["/phoenix/bridge_state"].append(
+            ("operator", lambda m: self.states.append(m.data))
         )
-        fabric.every(50, self._probe_fed)
+        self.deadman_held = False
+        fabric.run_for(2.0)
+        self.deadman_held = True
+        fabric.run_for(0.3)
+        self.log = tmp_path / "run.parquet"
+        if policy_starts:
+            self.policy = self.modules["ros2_policy_node"]._PhoenixPolicyNode(
+                self.cfg, self.onnx, log_parquet=self.log, config_path=self.config_path
+            )
+            fabric.every(50, self._probe_fed)
 
     def _config(self) -> dict:
         import yaml
@@ -262,6 +315,8 @@ class Stack:
 
         module("rclpy", ok=lambda: True, init=lambda **_: None, shutdown=lambda: None)
         module("rclpy.node", Node=_fake_node_class(fabric))
+        module("rclpy.executors", SingleThreadedExecutor=None)
+        module("rclpy.signals", SignalHandlerOptions=None)
         module(
             "rclpy.qos",
             QoSProfile=lambda **kw: kw,
@@ -368,11 +423,18 @@ class Stack:
             msg = self.msg["Bool"]()
             msg.data = not self.deadman_held
             self.fabric.publish("/phoenix/estop", msg)
+            read = self.msg["UInt8"](data=2 if self.deadman_held else 1)
+            self.fabric.publish("/phoenix/deadman_input", read)
 
     def _on_lowcmd(self, msg) -> None:
         target = np.array([msg.motor_cmd[i].q for i in range(12)])
+        self.gains.append((self.fabric.now_ns, msg.motor_cmd[0].kp))
         self.lowcmd.append((self.fabric.now_ns, float(np.abs(target - self.q).max())))
         self.target = target
+
+    def driven(self, since_ns: int) -> list[int]:
+        """When the motors followed the policy: only then are the gains 25."""
+        return [t for t, kp in self.gains if t > since_ns and kp == 25.0]
 
     def _on_cmd_vel(self, msg) -> None:
         self.sent.append((self.fabric.now_ns, (msg.linear.x, msg.linear.y, msg.angular.z)))
