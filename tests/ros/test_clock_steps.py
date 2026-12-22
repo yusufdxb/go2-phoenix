@@ -18,9 +18,9 @@ BACK, FORWARD = -30.0, 30.0
 MAX_GAP_S = 0.5
 #: Time to notice a dead input: the longest timeout (0.8 s) and some scheduling.
 NOTICED_S = 1.3
-HOLD_KP, ACTIVE_KP = 20.0, 25.0
+PASSIVE_KP, ACTIVE_KP = {20.0, 30.0}, 25.0  # hold, and the ramp to the ground
 BRIDGE = {"bridge": ["lowcmd_bridge_node"]}
-BRIDGE_INPUTS = ["lowstate", "target", "estop"]
+BRIDGE_INPUTS = ["lowstate", "target", "estop", "button"]
 REMOTES = pytest.mark.parametrize(
     ("module", "source"), [("wireless_estop_node", "remote"), ("deadman_joy_node", "joy")]
 )
@@ -32,7 +32,9 @@ def assert_no_gap(seen):
     assert gap < MAX_GAP_S, f"silent for {gap:.2f} s from {at:.2f} s"
 
 
-@pytest.mark.parametrize("stop", [["target", "estop"], BRIDGE_INPUTS], ids=["robot", "alone"])
+@pytest.mark.parametrize(
+    "stop", [["target", "estop", "button"], BRIDGE_INPUTS], ids=["robot", "alone"]
+)
 def test_bridge_holds_when_its_inputs_die_as_the_clock_steps_back(run, stop) -> None:
     seen = run(
         BRIDGE,
@@ -45,7 +47,7 @@ def test_bridge_holds_when_its_inputs_die_as_the_clock_steps_back(run, stop) -> 
     )["lowcmd"]
     assert {kp for t, (kp, _) in seen if t < AT} == {ACTIVE_KP}
     assert_no_gap(seen)
-    assert {(kp, q) for t, (kp, q) in seen if t > AT + NOTICED_S} == {(HOLD_KP, 0.0)}
+    assert {kp for t, (kp, _) in seen if t > AT + NOTICED_S} <= PASSIVE_KP
 
 
 @pytest.mark.parametrize("offset", [BACK, FORWARD])

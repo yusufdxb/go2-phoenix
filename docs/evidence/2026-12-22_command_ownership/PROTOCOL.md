@@ -69,3 +69,15 @@ interface; loaded host (the stack pinned to two cores that it shares with four b
 recorded on the robot's computer.
 
 Changed code is tested against the unchanged tests' intent: where a test pinned "control returns by itself after a short stall", the rule itself has changed.
+
+## Changes after this was written, before the runs that count
+
+- R1: a deadman node reports each new reading of the remote once. Found by the random search (seed 3257 of its first version): a release of 0.11 s followed by a dropout
+  was repeated three times and looked long enough.
+- R1: a target stream is followed from its fifth message on. A policy node that stalls while sending gets one or two old ones out.
+- E2: "within 15 ms after waking" is gone. How long the message takes has no bound (up to 56 ms were measured on a loaded desktop); it is the first one out.
+- E4 holds for a deadman node that runs and a remote that is heard. Otherwise their own limits count (E6).
+- E9: the first bridge may also keep control, if the second one withdrew without having sent anything before the first one saw it.
+- S2: after a freeze the bridge waits for the present posture, at most 0.1 s. The last target is clipped to 0.175 rad around it.
+- S5 comes with a reason of its own on the state topic.
+- Real-process runs are valid only if the process that plays the robot was not held up for more than 0.1 s itself. Void runs are counted and replaced.

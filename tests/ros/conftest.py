@@ -16,9 +16,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 #: Exit code of the observer when the nodes never got going.
 NOT_READY = 3
-#: The bridge's reason when /lowstate reached it before the first deadman message. That is a
-#: matter of discovery order at the start, tested by itself; any other early latch is a failure.
-STARTUP_LATCH = "bridge latching to hold: no /phoenix/estop publisher"
+#: What sends joint targets. The bridge refuses the press if it is there already.
+AFTER_THE_PRESS = ("policy",)
 
 
 def _end(processes) -> None:
@@ -26,6 +25,10 @@ def _end(processes) -> None:
     for p in processes:
         if p.poll() is None:
             p.send_signal(signal.SIGCONT)
+            p.terminate()
+    time.sleep(0.2)
+    for p in processes:  # the bridge would lower the robot first
+        if p.poll() is None:
             p.terminate()
     deadline = time.monotonic() + 3.0
     for p in processes:
@@ -66,25 +69,29 @@ def shim(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def policy(tmp_path_factory):
-    """Arguments of a policy node whose network always asks for the default pose + 0.1 rad."""
+    return write_policy(tmp_path_factory.mktemp("policy"))
+
+
+def write_policy(d: Path) -> list[str]:
+    """Arguments of a policy node whose network asks for the default pose + 0.1 rad + gyro x, whose
+    changes are below 0.004 (observer.Feed.next)."""
     onnx = pytest.importorskip("onnx")
     helper, floats = onnx.helper, onnx.TensorProto.FLOAT
     graph = helper.make_graph(
         [
-            helper.make_node("MatMul", ["obs", "w"], ["zero"]),
-            helper.make_node("Add", ["zero", "b"], ["action"]),
+            helper.make_node("MatMul", ["obs", "w"], ["gyro"]),
+            helper.make_node("Add", ["gyro", "b"], ["action"]),
         ],
-        "constant",
+        "nearly_constant",
         [helper.make_tensor_value_info("obs", floats, [1, 48])],
         [helper.make_tensor_value_info("action", floats, [1, 12])],
         [
-            helper.make_tensor("w", floats, [48, 12], [0.0] * (48 * 12)),
+            helper.make_tensor("w", floats, [48, 12], [4.0 * (i // 12 == 3) for i in range(576)]),
             helper.make_tensor("b", floats, [12], [0.4] * 12),
         ],
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
     model.ir_version = 8
-    d = tmp_path_factory.mktemp("policy")
     onnx.save(model, d / "policy.onnx")
     config = (REPO / "configs/sim2real/deploy.yaml").read_text()
     # Loaded hosts start four processes slowly; the shipped 15 s is tested by itself.
@@ -104,7 +111,7 @@ def run(rmw, shim):
     ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
     host stalled the observer measured the host, not the nodes, and is repeated."""
 
-    def go(nodes, signals=(), expect_startup_latch=False, may_exit=(), prepare=None, **scenario):
+    def go(nodes, signals=(), press=True, may_exit=(), prepare=None, **scenario):
         schedule = shim.with_name("schedule")
         env = {
             **os.environ,
@@ -132,14 +139,19 @@ def run(rmw, shim):
                         stderr=open(shim.with_name(f"{name}.log"), "w"),
                     )
 
-            deadman_first = "deadman" in nodes and len(nodes) > 1
+            bridge = "bridge" in nodes and press
+            deadman_first = "deadman" in nodes and len(nodes) > 1 and not bridge
             order = {
                 "schedule": str(schedule),
                 "signals": [(name, int(s)) for name, s in signals],
                 "deadman_first": deadman_first,
+                "bridge": bridge,
                 **scenario,
             }
-            start(["deadman"] if deadman_first else nodes)
+            if deadman_first:
+                start(["deadman"])
+            else:
+                start([name for name in nodes if not bridge or name not in AFTER_THE_PRESS])
             observer = subprocess.Popen(
                 [sys.executable, str(HERE / "observer.py"), json.dumps(order)],
                 env=env,
@@ -166,9 +178,6 @@ def run(rmw, shim):
                     why = f"{errors[-300:]} {logs}"
                     continue
                 assert observer.returncode == 0, f"{errors[-2000:]} {logs}"
-                if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
-                    why = f"the bridge latched at the start {logs}"
-                    continue
                 later = (scenario.get("during") or {}).get("signals", ())
                 signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
                 died = [n for n, p in processes.items() if p.poll() is not None]

@@ -39,7 +39,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
   robot's own remote is left. When it runs again after more than ``watchdog_s``, control is
   lost: whatever queued up meanwhile, targets and deadman alike, says nothing about now. If it froze while sending, that one
   command still gets out first: decided before the freeze, at ``kp``, clipped around the
-  posture of that time. Hold follows with the next tick, a few milliseconds later.
+  posture of that time. Hold follows as soon as the present posture has been read, at the
+  latest after 0.1 s.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -105,6 +106,8 @@ STEADY_TARGETS = 5
 #: A bridge that has just started takes it that another writer was there first.
 NEWCOMER_S = 2.0
 STATE_EVERY_S = 0.5
+#: How long after a freeze the bridge waits for a present posture before it holds the old one.
+WAKING_TICKS = 5
 
 
 @dataclass
@@ -154,6 +157,8 @@ class LowCmdBridge(Node):
         self._stopping = False
         self._state_text = ""
         self._state_ns = 0
+        self._states_since_waking = 0
+        self._ticks_since_waking = 0
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
         # value left over from a publisher that has since died.
@@ -265,6 +270,8 @@ class LowCmdBridge(Node):
         self._up = 1.0 - 2.0 * (x * x + y * y) if valid else None
         self._last_measured_unitree = q
         self._last_state_ns = self._liveness.arrival_ns()
+        if self._liveness.away_s is not None:
+            self._states_since_waking += 1
 
     def _on_estop(self, msg: Bool) -> None:
         self._still_running()
@@ -307,6 +314,12 @@ class LowCmdBridge(Node):
             self._last_target_unitree = target
             self._publish(target, self._cfg.kp, self._cfg.kd)
             return
+        if self._liveness.away_s is not None and self._ticks_since_waking < WAKING_TICKS:
+            # The posture may still be the one from before the freeze, and the robot elsewhere by
+            # now. The first message in the queue can be as old, so the second one counts.
+            self._ticks_since_waking += 1
+            if self._states_since_waking < 2:
+                return
         self._publish(
             *self._response.command(
                 now_ns,

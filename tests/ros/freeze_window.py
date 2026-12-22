@@ -10,7 +10,8 @@ POINT: ``before_check`` (just before the last check of a control message), ``aft
 (between that check and ``publish()``), ``after_publish`` (when ``publish()`` has returned).
 Needs ROS 2 and one RMW in ``RMW_IMPLEMENTATION``. Prints one JSON object. The node is the shipped
 one; it only writes down its times, and after each freeze its latch is cleared so that one
-process gives many samples. ``ARGS`` go to the node.
+process gives many samples. The inputs change with every message, so that a message shows which one it
+was made from. ``ARGS`` go to the node; without them the policy node gets the network of conftest.py.
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ import random
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 FROZEN_S = 0.35
 MODULES = {"bridge": "lowcmd_bridge_node", "policy": "ros2_policy_node"}
@@ -31,6 +34,7 @@ def node(which: str, point: str, args: list[str]) -> None:
     """The node under test. One line per control message: check, publish entry, publish return."""
     import importlib
 
+    from phoenix.sim2real.authority import Response
     from phoenix.sim2real.liveness import NodeLiveness
 
     module = importlib.import_module(f"phoenix.sim2real.{MODULES[which]}")
@@ -98,7 +102,9 @@ def node(which: str, point: str, args: list[str]) -> None:
         me, now = state["node"], time.monotonic_ns()
         me._liveness.away_s, me._liveness._ticks = None, (now, now)
         if which == "bridge":
-            me._estop_latched = False
+            me._authority.lost, me._authority.granted = None, True
+            me._response = Response(20.0, 1.0, 0.02)
+            me._states_since_waking = me._ticks_since_waking = 0
             me._last_estop_ns = me._last_state_ns = now
         else:
             me._estopped = False
@@ -119,31 +125,35 @@ def stopped(pid: int) -> bool:
 
 def measure(which: str, point: str, count: int, args: list[str]) -> dict:
     import rclpy
-    from observer import INPUTS
+    from observer import INPUTS, RELEASED, Feed, marked
     from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     if which == "bridge":
         from unitree_go.msg import LowCmd as Out
 
-        topic, inputs = "/lowcmd_dry", ("lowstate", "target", "estop")
-        read = lambda m: (m.motor_cmd[0].kp, round(m.motor_cmd[0].q, 4))  # noqa: E731
+        topic, inputs = "/lowcmd_dry", ("lowstate", "target", "estop", "button")
+        read = lambda m: (m.motor_cmd[0].kp, round(m.motor_cmd[0].q, 6))  # noqa: E731
         driving = lambda v: v[0] == 25.0  # noqa: E731
     else:
         from std_msgs.msg import Float64MultiArray as Out
 
         topic, inputs = "/joint_group_position_controller/command", ("joints", "imu", "estop")
-        read = lambda m: (0.0, round(m.data[0], 4))  # noqa: E731
+        read = lambda m: (0.0, round(m.data[0], 6))  # noqa: E731
         driving = lambda v: True  # noqa: E731
 
     rclpy.init()
     me = rclpy.create_node("freeze_window")
     qos = QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT)
     feeds = [
-        [me.create_publisher(INPUTS[n][1], INPUTS[n][0], qos), INPUTS[n][3](), 1 / INPUTS[n][2], 0]
+        Feed(n, me.create_publisher(INPUTS[n][1], INPUTS[n][0], qos), 1 / INPUTS[n][2], make())
         for n in inputs
+        for make in INPUTS[n][3:]
     ]
+    marks: dict[float, int] = {}  # what changes in the inputs, and when it was sent last
     seen: list = []
     me.create_subscription(Out, topic, lambda m: seen.append((time.monotonic_ns(), read(m))), qos)
+    if which == "policy" and not args:
+        args = _policy_args()
     log = open(f"/tmp/freeze_window_{os.getpid()}.jsonl", "w+")
     child = subprocess.Popen(
         [sys.executable, __file__, "node", which, point, *args], stdout=log, stderr=sys.stderr
@@ -154,11 +164,22 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
         while time.monotonic() < end and not until():
             for feed in feeds:
                 # The bridge must not see the robot before the deadman.
-                if feed[0].topic_name == "/lowstate" and time.monotonic() < born + 3:
+                if feed.name == "lowstate" and time.monotonic() < born + 3:
                     continue
-                if time.monotonic() >= feed[3]:
-                    feed[0].publish(feed[1])
-                    feed[3] = time.monotonic() + feed[2]
+                # The release, the press, and then the targets, for as long as it takes to start.
+                if which == "bridge" and time.monotonic() < born + 12:
+                    if feed.name == "target":
+                        continue
+                    if feed.name in RELEASED and time.monotonic() < born + 11:
+                        feed.msg = RELEASED[feed.name]()
+                    elif feed.name in RELEASED:
+                        feed.msg = INPUTS[feed.name][3]()
+                if time.monotonic() >= feed.due:
+                    mark = feed.next()
+                    if feed.name == marked(inputs):
+                        marks[mark] = time.monotonic_ns()
+                    feed.pub.publish(feed.msg)
+                    feed.due = time.monotonic() + feed.period
             rclpy.spin_once(me, timeout_sec=0.0005)
 
     born, freezes, void = time.monotonic(), [], 0
@@ -192,7 +213,10 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
             woke = time.monotonic_ns()
             child.send_signal(signal.SIGCONT)
             spin(0.12)
-            freezes.append((froze, woke, seen[before - 1], seen[before:]))
+            after = [
+                (t, v, _sent_ns(marks, v) > froze if driving(v) else None) for t, v in seen[before:]
+            ]
+            freezes.append((froze, woke, seen[before - 1], after))
             child.send_signal(signal.SIGUSR2)
     finally:
         child.kill()
@@ -205,16 +229,16 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
     odd: list = []
     stale, lags, where, late_decisions, most, changed = 0, [], {}, 0, 0, 0
     for froze, woke, last, after in freezes:
-        drove = [(t, v) for t, v in after if driving(v)]
+        drove = [(t, v, new) for t, v, new in after if driving(v)]
         most = max(most, len(drove))
         # A decision after waking that still drives would be a hole in the check itself.
         late_decisions += sum(1 for c, _, _, active in times if active and woke < c < woke + 1e8)
         decided = [t for t in times if t[3] and woke < t[0] < woke + 1e8]
-        if decided or (drove and drove[0][1] != last[1]):
+        if decided or any(new for _, _, new in drove):
             odd.append(
                 {
                     "before": last[1],
-                    "after": [[round((t - woke) / 1e6, 2), v] for t, v in after[:4]],
+                    "after": [[round((t - woke) / 1e6, 2), v] for t, v, _ in after[:4]],
                     "node_ms": [
                         [round((x - woke) / 1e6, 2) for x in t[:3]]
                         for t in times
@@ -226,7 +250,7 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
             continue
         stale += 1
         lags.append((drove[0][0] - woke) / 1e6)
-        changed += drove[0][1] != last[1]
+        changed += any(new for _, _, new in drove)
         source = [t for t in times if t[3] and t[0] < froze + 5e6 and t[2] > froze - 1e6]
         kind = "no message was in progress"
         if source:
@@ -252,13 +276,28 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
         "freezes_with_an_old_command": stale,
         "most_per_freeze": most,
         "decided_after_waking": late_decisions,
-        "differs_from_the_last_command": changed,
+        "made_from_an_input_after_the_freeze": changed,
         "where": where,
         "odd": odd,
         "ms_after_waking_max": round(max(lags), 2) if lags else None,
         "check_to_publish_ms_median_max": _spread(spans),
         "publish_ms_median_max": _spread(sends),
     }
+
+
+def _policy_args() -> list[str]:
+    from conftest import write_policy
+
+    directory = Path(tempfile.mkdtemp())
+    args = write_policy(directory)
+    config = directory / "deploy.yaml"
+    config.write_text(config.read_text().replace("max_runtime_s: 120 ", "max_runtime_s: 100000 "))
+    return args
+
+
+def _sent_ns(marks: dict[float, int], value) -> int:
+    """When the input was sent that this message was made from. Marks repeat after 10 s or more."""
+    return marks[min(marks, key=lambda mark: abs(value[1] - 0.1 - mark))]
 
 
 def _spread(values: list[float]) -> list[float]:

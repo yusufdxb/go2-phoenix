@@ -429,3 +429,34 @@ def test_player_sends_zero_if_frozen_while_preparing_a_command(stack) -> None:
     node.tick()
     assert [v for _, v in stack.sent[before:]] == [(0.0, 0.0, 0.0)]
     assert runner.outcome == "runner_stalled"
+
+
+# ------------------------------------------------------------------- policy aborts
+
+
+ABORTS = {
+    "sensor stale": lambda s: setattr(s, "robot_alive", False),
+    "deadman lost": lambda s: setattr(s, "deadman_alive", False),
+    "released": lambda s: setattr(s, "deadman_held", False),
+    "attitude": lambda s: setattr(s, "tilt", 1.2),
+    "second /cmd_vel": lambda s: s.fabric.pubs["/cmd_vel"].extend(["one", "two"]),
+    "not a number": lambda s: s.q.__setitem__(0, float("nan")),
+    "runtime": lambda s: setattr(s.policy, "max_runtime", 0.0),
+    "shutdown": lambda s: (s.policy.shutdown(), s.fabric.dead.add("phoenix_policy_node")),
+}
+
+
+@pytest.mark.parametrize("why", ABORTS)
+def test_an_abort_sends_no_target(stack, why) -> None:
+    """Not even one: after an old target from a stall it would be the second in a row."""
+    sent = []
+    topic = stack.cfg["topics"]["joint_command"]
+    default = [float(v) for v in stack.policy.default_q]
+    stack.fabric.subs[topic].append(("probe", lambda m: sent.append(list(m.data))))
+    ABORTS[why](stack)
+    stack.fabric.run_for(2.0)
+    assert stack.policy._estopped or why == "shutdown"
+    assert not any(target == default for target in sent)
+    stopped = len(sent)
+    stack.fabric.run_for(1.0)
+    assert len(sent) == stopped

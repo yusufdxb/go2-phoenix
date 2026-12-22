@@ -16,7 +16,7 @@ pytestmark = pytest.mark.ros
 AT = 1.0
 DURATION = 4.0
 NO_STEP, BACK, FORWARD = 0.0, -30.0, 30.0
-HOLD, ACTIVE = (20.0, 0.0), 25.0  # (kp, target of a joint measured at 0 rad), kp
+ACTIVE, PASSIVE = 25.0, {20.0, 30.0}  # kp with control; kp of hold and of the ramp to the ground
 #: Time until hold: the bridge's command watchdog (0.2 s) or estop timeout (0.8 s, after the
 #: deadman node's own 0.5 s), plus scheduling.
 FAST_S, SLOW_S = 0.7, 1.8
@@ -58,6 +58,10 @@ def commands(seen, since, until=DURATION):
     return set(found)
 
 
+def let_go(found) -> bool:
+    return bool(found) and {kp for kp, _ in found} <= PASSIVE
+
+
 def assert_active_before(seen):
     before = commands(seen, 0.0, AT)
     assert {kp for kp, _ in before} == {ACTIVE} and all(q > 0.05 for _, q in before), before
@@ -86,7 +90,7 @@ def test_failure_ends_in_hold(stack, fault, offset) -> None:
     assert_active_before(seen)
     driven = max((t for t, (kp, _) in seen["lowcmd"] if kp == ACTIVE), default=AT) - AT
     print(f"driven on after {fault}: {driven:.2f} s")
-    assert commands(seen, AT + limit) == {HOLD}
+    assert let_go(commands(seen, AT + limit))
 
 
 @pytest.mark.parametrize("offset", [BACK, FORWARD], ids=["back", "forward"])
@@ -100,7 +104,7 @@ def test_healthy_stack_is_not_stopped_by_a_step(stack, offset) -> None:
 
 def test_frozen_deadman_that_comes_back_does_not_release_the_hold(stack) -> None:
     seen = stack(offset=NO_STEP, signals=[("deadman", SIGSTOP)], resume_after=1.5)
-    assert commands(seen, AT + SLOW_S) == {HOLD}
+    assert let_go(commands(seen, AT + SLOW_S))
 
 
 def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
@@ -109,7 +113,7 @@ def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
     )
     frozen = [t for t, _ in seen["lowcmd"] if AT + 0.1 < t < AT + 1.5]
     assert not frozen  # nothing in this stack can stop the motors while the bridge is frozen
-    assert commands(seen, AT + 1.5 + 0.3) == {HOLD}
+    assert let_go(commands(seen, AT + 1.5 + 0.3))
 
 
 # ---------------------------------------------- duplicate writers and authority
@@ -118,20 +122,20 @@ def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
 def test_second_source_of_joint_targets_ends_in_hold(stack) -> None:
     seen = stack(offset=NO_STEP, add=["target"])
     assert_active_before(seen)
-    assert commands(seen, AT + SLOW_S) == {HOLD}
+    assert let_go(commands(seen, AT + SLOW_S))
 
 
 def test_joint_targets_cannot_outlive_a_released_deadman(stack) -> None:
     """The policy is dead, someone else publishes targets, and the button is released."""
     seen = stack(offset=BACK, add=["target"], release=["remote"], signals=[("policy", SIGKILL)])
-    assert commands(seen, AT + FAST_S) == {HOLD}
+    assert let_go(commands(seen, AT + FAST_S))
 
 
 def test_second_heartbeat_cannot_stand_in_for_a_dead_deadman(stack) -> None:
     """scripts/estop_publisher.sh left running next to the real deadman."""
     seen = stack(offset=NO_STEP, add=["estop"], signals=[("deadman", SIGKILL)])
     assert_active_before(seen)
-    assert commands(seen, AT + SLOW_S) == {HOLD}
+    assert let_go(commands(seen, AT + SLOW_S))
 
 
 def test_replaced_policy_and_deadman_are_not_followed(stack) -> None:
@@ -143,7 +147,7 @@ def test_replaced_policy_and_deadman_are_not_followed(stack) -> None:
         add_after=0.5,
     )
     assert_active_before(seen)
-    assert commands(seen, AT + 1.3) == {HOLD}
+    assert let_go(commands(seen, AT + 1.3))
 
 
 def test_second_bridge_ends_in_hold(run, policy) -> None:
@@ -151,13 +155,13 @@ def test_second_bridge_ends_in_hold(run, policy) -> None:
     seen = run(
         {"bridge": bridge, "second": bridge},
         lowstate_readers=2,
-        inputs=["lowstate", "target", "estop"],
+        inputs=["lowstate", "target", "estop", "button"],
         outputs=["lowcmd"],
         at=AT,
         offset=NO_STEP,
         duration=DURATION,
     )
-    assert commands(seen, AT) == {HOLD}
+    assert let_go(commands(seen, AT))
 
 
 # ------------------------------------------------------------- start order
@@ -173,9 +177,9 @@ def test_bridge_started_before_the_deadman_stays_in_hold(run, offset) -> None:
         offset=offset,
         duration=DURATION,
         add=["estop"],
-        expect_startup_latch=True,
+        press=False,
     )
-    assert commands(seen, 0.0) == {HOLD}
+    assert let_go(commands(seen, 0.0))
 
 
 def test_policy_without_an_imu_never_runs_and_gives_up(run, policy) -> None:

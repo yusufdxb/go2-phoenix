@@ -21,13 +21,18 @@ import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, JointState, Joy
-from std_msgs.msg import Bool, Float64MultiArray
+from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState, WirelessController
 
 STALL_S = 0.25
 JOINTS = [
     f"{leg}_{part}_joint" for leg in ("FR", "FL", "RR", "RL") for part in ("hip", "thigh", "calf")
 ]
+
+
+#: The targets and the gyro change with every message, by less than any test looks at, and come back
+#: after 1000: what a node sends tells which input it was made from. See ``Feed.next``.
+STEP, CYCLE = 4e-6, 1000
 
 
 @dataclass
@@ -37,6 +42,26 @@ class Feed:
     period: float
     msg: Any
     due: float = 0.0
+    count: int = 0
+
+    def next(self):
+        """The mark of the next message, or None if this input does not change."""
+        self.count += 1
+        mark = round(self.count % CYCLE * STEP, 6)
+        if self.name == "target":
+            self.msg.data = [0.1 + mark] * 12
+        elif self.name == "imu":
+            self.msg.angular_velocity.x = mark
+        elif self.name == "lowstate":
+            self.msg.imu_state.gyroscope = [mark, 0.0, 0.0]
+        else:
+            return None
+        return mark
+
+
+def marked(names) -> str:
+    """The input that ends up in the joint targets."""
+    return next((n for n in ("target", "imu", "lowstate") if n in names), "")
 
 
 def lowstate():
@@ -74,6 +99,8 @@ INPUTS = {
         lambda: Float64MultiArray(data=[0.1] * 12),
     ),
     "estop": ("/phoenix/estop", Bool, 10, lambda: Bool(data=False)),
+    # What a deadman node says next to "estop"; both released until the bridge has seen that.
+    "button": ("/phoenix/deadman_input", UInt8, 10, lambda: UInt8(data=2)),
     "remote": ("/wirelesscontroller", WirelessController, 50, lambda: WirelessController(keys=2)),
     "joy": ("/joy", Joy, 50, lambda: Joy(buttons=[0, 0, 0, 0, 1, 0])),
     "joints": ("/joint_states", JointState, 100, joints),
@@ -81,6 +108,8 @@ INPUTS = {
     "teleop": ("/cmd_vel", Twist, 20, twist),
 }
 RELEASED = {
+    "estop": lambda: Bool(data=True),
+    "button": lambda: UInt8(data=1),
     "remote": lambda: WirelessController(keys=0),
     "joy": lambda: Joy(buttons=[0] * 6),
 }
@@ -126,8 +155,10 @@ def main(
     ready_target=None,
     ready_outputs=None,
     resume=(),
+    bridge=False,
 ):
-    """If a deadman node is under test, it has to report a held button before anything else is
+    """If a ``bridge`` is under test, it gets a release and a press first, and then whatever sends
+    joint targets is started. Otherwise, if a deadman node is under test, it has to report a held button before anything else is
     started: until it hears the remote it says stop, and the bridge and the policy node obey for
     good. This process then prints a line, and reads the process ids for ``signals`` from stdin.
 
@@ -151,6 +182,8 @@ def main(
 
     feeds = [feed(name) for name in inputs]
     seen = {name: [] for name in outputs}
+    marks: list = []
+    source = marked(inputs)
     for name in outputs:
         topic, kind, read = OUTPUTS[name]
         node.create_subscription(
@@ -162,11 +195,34 @@ def main(
             now = time.monotonic()
             for f in feeds:
                 if now >= f.due:
+                    mark = f.next()
+                    if f.name == source:
+                        marks.append((now, mark))
                     f.pub.publish(f.msg)
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
 
-    if deadman_first:
+    if bridge:
+        withheld = [f for f in feeds if f.name == "target"]
+        feeds[:] = [f for f in feeds if f.name != "target"]
+        said: list[str] = []
+        node.create_subscription(String, "/phoenix/bridge_state", lambda m: said.append(m.data), 10)
+
+        def wait_for(text):
+            spin_until(time.monotonic() + 40.0, lambda: said and text in said[-1])
+            if not said or text not in said[-1]:
+                print(f"the bridge never said {text!r}: {said[-1:]}", file=sys.stderr)
+                sys.exit(3)
+
+        held = [(f, f.msg) for f in feeds if f.name in RELEASED]
+        for f, _ in held:
+            f.msg = RELEASED[f.name]()
+        wait_for("press the deadman")
+        for f, msg in held:
+            f.msg = msg
+        wait_for("granted")
+        feeds += withheld
+    elif deadman_first:
         held = []
         waiting = node.create_subscription(
             Bool, "/phoenix/estop", lambda m: held.append(m.data), qos
@@ -182,14 +238,16 @@ def main(
 
     # The bridge latches hold if /lowstate arrives before the first deadman message, so the
     # robot stays silent until every reader of its state is up and has heard the deadman.
-    late = [f for f in feeds if f.name == "lowstate"]
-    feeds[:] = [f for f in feeds if f.name != "lowstate"]
+    # With a bridge it has been there since the press.
+    late = [f for f in feeds if f.name == "lowstate" and not bridge]
+    feeds[:] = [f for f in feeds if f not in late]
     spin_until(
         time.monotonic() + 40.0,
         lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
         and all(f.pub.get_subscription_count() >= lowstate_readers for f in late),
     )
-    spin_until(time.monotonic() + 1.5)
+    if late:
+        spin_until(time.monotonic() + 1.5)
     feeds += late
 
     awaited = seen if ready_outputs is None else {n: seen[n] for n in ready_outputs}
@@ -217,7 +275,7 @@ def main(
             sys.exit(3)
     # An executor busy at the moment of the step does not stall: let it settle.
     spin_until(time.monotonic() + (0.0 if wait_for_motion else 0.5))
-    for v in seen.values():
+    for v in (marks, *seen.values()):
         v.clear()
 
     stalls = []
@@ -264,6 +322,7 @@ def main(
     spin_until(start + duration)
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
     relative["woken"] = woken
+    relative["marks"] = [(t - start, mark) for t, mark in marks]
     print(json.dumps({"stalls": stalls, "seen": relative}))
 
 
