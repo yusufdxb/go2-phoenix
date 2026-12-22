@@ -1,6 +1,7 @@
 """Races for the joints between real processes, many times. docs/command_ownership.md
 
     authority_runs.py SCENARIO N [first seed]     one JSON line per run, needs ROS 2 and a RMW
+    authority_runs.py healthy MINUTES LABEL       how often does a stack lose control with no fault?
 
 Run it in a network namespace of its own: it counts publishers. This process plays the robot and
 the remote and judges what comes out; deadman node and bridge are the shipped ones. The two
@@ -64,7 +65,7 @@ def source() -> None:
 
 
 class Run:
-    def __init__(self, scenario: str, seed: int) -> None:
+    def __init__(self, scenario: str, seed: int, policy: tuple = ()) -> None:
         import rclpy
         from observer import lowstate
         from rclpy.qos import QoSProfile, ReliabilityPolicy
@@ -91,7 +92,15 @@ class Run:
             ("bridge 2", "lowcmd_bridge_node", ["--kp", str(SECOND)]),
             ("source", "source", []),
             ("source 2", "source", []),
+            ("state", "lowstate_bridge_node", []),
+            ("policy", "ros2_policy_node", policy),
         ):
+            if (name in ("state", "policy")) != bool(policy) and name in (
+                "state",
+                "policy",
+                "source",
+            ):
+                continue
             if name.endswith("2") and name not in self.needs():
                 continue
             self.children[name] = subprocess.Popen(
@@ -266,6 +275,33 @@ class Run:
         self.spin(5.0)
         return self.judge(limits, frozen, woken)
 
+    def healthy(self, seconds: float) -> dict:
+        """Drives until control is lost or the time is over."""
+        self.start("deadman")
+        self.start("state")
+        self.spin(1.0)
+        self.start("bridge")
+        if not self.spin(20.0, lambda: self.said("press the deadman") or self.said("lost")):
+            return self.void("no bridge was ready")
+        self.press(True)
+        self.spin(3.0, lambda: self.said("granted") or self.said("lost"))
+        self.start("policy")
+        self.spin(20.0, lambda: self.said("driving") or self.said("lost"))
+        if not self.said("driving"):
+            return self.void(f"never drove: {self.states[-1:]}")
+        start, self.longest_pause, longest, last = time.monotonic(), 0.0, 0.0, None
+        while time.monotonic() < start + seconds and not self.said("lost"):
+            self.spin(1.0, lambda: self.said("lost"))
+            for t, _, _ in self.frames:
+                longest, last = max(longest, t - (last or t)), t
+            self.frames.clear()
+        return {
+            "drove_s": round(time.monotonic() - start, 1),
+            "lost": self.states[-1][:120] if self.said("lost") else None,
+            "longest_gap_between_frames_s": round(longest, 3),
+            "robot_and_remote_paused_s": round(self.longest_pause, 3),
+        }
+
     # --- the judge
 
     def judge(self, limits, frozen, woken) -> dict:
@@ -344,6 +380,20 @@ if __name__ == "__main__":
             print(json.dumps(run.go()), flush=True)
         finally:
             run.close()
+    elif sys.argv[1] == "healthy":
+        from freeze_window import _policy_args
+
+        end, attempt = time.monotonic() + 60 * float(sys.argv[2]), 0
+        while (left := end - time.monotonic()) > 5:
+            attempt += 1
+            os.environ["ROS_DOMAIN_ID"] = str(attempt % 100 + 1)
+            run = Run("healthy", attempt, tuple(_policy_args()))
+            try:
+                result = run.healthy(left)
+            finally:
+                run.close()
+                run.rclpy.shutdown()
+            print(json.dumps({"label": sys.argv[3], "attempt": attempt, **result}), flush=True)
     else:
         first = int(sys.argv[3]) if len(sys.argv) > 3 else 0
         for seed in range(first, first + int(sys.argv[2])):
