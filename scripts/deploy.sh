@@ -53,4 +53,12 @@ Bring the deploy stack up on the Jetson (NOT from this script):
       3. python3 -m phoenix.sim2real.lowcmd_bridge_node --live
          (only after the GO2 is in low-level mode)
       4. python3 -m phoenix.sim2real.ros2_policy_node --config ${CONFIG} --onnx ${CKPT%.*}.onnx
+    Hold the deadman before step 3: the bridge obeys the first "stop" for good.
+  * After a latch, or to restart any of these nodes:
+      1. Zero command; robot supported or lying; one person on the robot's own remote.
+      2. Stop the policy node FIRST. A latch does not stop it, and a restarted
+         bridge follows a running policy at once.
+      3. Stop the bridge. The motors are then left with its last command.
+      4. Bring up again in the order above. A restarted policy or deadman node always
+         needs a restarted bridge: the bridge latches on any replaced publisher.
 EOF

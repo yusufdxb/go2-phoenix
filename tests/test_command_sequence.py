@@ -404,6 +404,23 @@ def test_lost_command_stream_is_logged_as_the_zero_the_policy_saw(stack) -> None
     assert all(rows["command_stale"]) and not np.any(rows["command_vel"])
 
 
+def test_a_replaced_policy_is_not_followed(stack) -> None:
+    """The old writer has left the graph before the new one appears: never two at a time."""
+    topic = stack.cfg["topics"]["joint_command"]
+    stack.fabric.run_for(1.0)
+    stack.fabric.dead.add("phoenix_policy_node")
+    stack.fabric.run_for(1.0)
+    msg = stack.msg["Float64MultiArray"]()
+    msg.data = [float(v) + 0.1 for v in stack.policy_arrays["q0"]]
+    stack.fabric.pubs[topic].append("replacement")
+    stack.fabric.every(50, lambda: stack.fabric.publish(topic, msg), "replacement")
+    stack.fabric.run_for(0.5)
+    before = len(stack.lowcmd)
+    stack.fabric.run_for(2.0)
+    assert stack.bridge._estop_latched
+    assert max(d for _, d in stack.lowcmd[before:]) < 0.02
+
+
 def test_joint_targets_reach_the_right_motors(stack) -> None:
     order = stack.cfg["joint_order"]
     want = {n: stack.joints_by_name(max(stack.truth))[n] + 0.01 * i for i, n in enumerate(order)}

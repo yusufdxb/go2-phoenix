@@ -141,8 +141,15 @@ def _fake_node_class(fabric):
         def count_publishers(self, topic):
             return sum(1 for n in fabric.pubs[topic] if n not in fabric.dead)
 
+        def get_publishers_info_by_topic(self, topic):
+            return [
+                Obj(endpoint_gid=list(n.encode()))
+                for n in fabric.pubs[topic]
+                if n not in fabric.dead
+            ]
+
         def get_logger(self):
-            return Obj(info=lambda *_: None, warn=lambda *_: None)
+            return Obj(**{level: (lambda *_: None) for level in ("info", "warn", "error")})
 
         def get_clock(self):
             stamp = Obj(nanoseconds=fabric.now_ns, to_msg=lambda: None)

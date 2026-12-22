@@ -229,6 +229,27 @@ def _one(width, index, factor=-1.0):
     return [factor if i == index else 1.0 for i in range(width)]
 
 
+def _swap(t, i, j):
+    """Two joints mixed up on the way from the robot, in position and speed."""
+    order = list(range(12))
+    order[i], order[j] = j, i
+    for name in ("joint_pos", "joint_vel"):
+        t = _set(t, name, lambda v: [[row[k] for k in order] for row in v])
+    return t
+
+
+def _one_frozen_joint(t):
+    ticks = [i for i, c in enumerate(t.column("command_vel").to_pylist()) if any(c)]
+
+    def hold(v):
+        v = [list(row) for row in v]
+        for i in ticks[60:110]:
+            v[i][6] = v[ticks[60]][6]
+        return v
+
+    return _set(t, "joint_pos", hold)
+
+
 def _frozen_joints(t):
     return _set(_set(t, "joint_pos", _hold(900, 50)), "joint_vel", _hold(900, 50))
 
@@ -236,7 +257,14 @@ def _frozen_joints(t):
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        (_frozen_joints, "frozen joints: 49 identical"),
+        (_frozen_joints, "frozen joint positions: 49 identical"),
+        (lambda t: _set(t, "joint_pos", _hold(900, 50)), "frozen joint positions: 49"),
+        (lambda t: _set(t, "joint_vel", _hold(900, 50)), "frozen joint speeds: 49"),
+        (lambda t: _set(t, "base_quat", _hold(900, 50)), "frozen orientation: 49"),
+        (_one_frozen_joint, "frozen RL_thigh_joint"),
+        (lambda t: _swap(t, 0, 1), "swapped joints: FL_hip_joint, FR_hip_joint"),
+        (lambda t: _swap(t, 0, 2), "swapped joints: FL_hip_joint, RL_hip_joint"),
+        (lambda t: _swap(t, 1, 3), "swapped joints: FR_hip_joint, RR_hip_joint"),
         (lambda t: _set(t, "base_ang_vel_body", _hold(900, 50)), "frozen gyro"),
         (lambda t: _set(t, "action", _hold(900, 50)), "frozen action"),
         (_scale("action", [0.0] * 12), "frozen action"),
@@ -287,6 +315,13 @@ def test_implausible_logs_are_refused(files, change, why) -> None:
 def test_every_identity_key_is_required(files, key) -> None:
     _edit_json(files / "run.run.json", lambda d: d.pop(key))
     with pytest.raises(ExportError, match=key):
+        _export(files)
+
+
+@pytest.mark.parametrize("rate", [25.0, 45.0, 100.0])
+def test_a_wrong_rate_is_refused(files, rate) -> None:
+    _edit_json(files / "run.run.json", lambda d: d.update(rate_hz=rate))
+    with pytest.raises(ExportError, match="the ticks come at 50.0"):
         _export(files)
 
 

@@ -128,9 +128,14 @@ the policy node, and the bridge's clip and hold. New:
 - It starts only after 1.5 s in which nobody else published `/cmd_vel`, and 1 s in which the deadman was held and every check was good. The
   policy must have reported steps of the expected run all that time and through the 5 s stand; joint targets alone do not count, because
   the policy node also sends its default pose while it waits for sensors.
-- One policy run plays one sequence. Releasing the deadman ends the policy run, so the next recording needs a new one.
+- One policy run plays one sequence. Releasing the deadman ends the policy run and latches the bridge, so the next recording needs both
+  started again, in the order of [After a latch](DEVELOPMENT.md#after-a-latch): zero command, robot supported, **policy stopped
+  first**. A latch does not stop the policy, and a restarted bridge follows a running policy at once.
 - It refuses to start without `--live`, today's date, a named remote holder, the taped floor, a preflight of this boot under
   30 minutes old and of the same deploy config, and the registered sequence.
+
+**Nothing here catches a frozen bridge.** The motors then keep its last command, whatever the player, the policy node and the deadman do.
+Only the robot's own remote is left, which is one more reason to hold it throughout.
 
 If the player is killed with SIGKILL, the policy is fed zero after 0.5 s; a new policy run would then not require a release first.
 
@@ -158,8 +163,11 @@ python3 -m phoenix.real_world.export_phm --log RUN.parquet --record RUN.jsonl --
 It fills nothing in, and refuses a log that
 
 - is truncated, reordered, or from another boot, policy, sequence or a modified checkout, or lacks any identity entry;
-- has a gap, a frozen sensor or a frozen policy for more than 0.2 s, a sensor sample older than that, an all-zero action, or a lost
-  command stream;
+- has a gap of more than 0.2 s, repeats all joint positions, all joint speeds, the gyro, the orientation or the action for longer than that, or
+  one joint position for more than 0.5 s while moving; has a sensor sample older than 0.2 s, an all-zero action, or a lost command stream;
+- has ticks at another rate than it states;
+- has two hips swapped. Each hip has to follow its own action, which told the hips apart in all 8 recorded October walks. **Swapped thighs or
+  calves are not reliably seen here**; PHM's replay of the policy is the check for those;
 - has a wrong sign, unit or axis: joint speed must be the derivative of joint position, gravity must turn with the gyro, a commanded turn
   must show in the gyro, and the robot must stand near its default pose.
 

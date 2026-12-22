@@ -16,6 +16,7 @@ format, but the output is marked as not eligible for a Stage 1 recording.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -59,6 +60,13 @@ MAX_GAP_S = 0.2
 SLOPE_RANGE = (0.7, 1.4)
 JOINT_SLOPE_RANGE = (0.4, 1.6)  # single joints while moving: 0.74 to 1.02
 MAX_POSE_OFFSET_RAD = 0.35
+#: Ticks for which one joint alone may read the same while moving. The October walks reach 6.
+MAX_JOINT_REPEAT = 25
+#: Refuse swapped hips only on clear evidence: half the smallest margin of the October walks.
+HIP_MARGIN = 0.23
+MIN_WALKING_TICKS = 100
+#: The logged ticks have to come at the stated rate.
+MAX_RATE_ERROR = 0.05
 #: Uptime, robot tick and log must advance together, as PHM checks too.
 MAX_CLOCK_ERROR_S = 1.0
 
@@ -109,13 +117,50 @@ def _longest_repeat(x: np.ndarray) -> int:
 
 def _check_live(arrays: dict[str, np.ndarray], limit: int) -> None:
     """Sensors and policy kept changing: a robot under control never repeats itself exactly."""
-    joints = np.hstack([arrays["q"], arrays["dq"]])
-    for what, x in (("joints", joints), ("gyro", arrays["gyro"]), ("action", arrays["action"])):
-        repeat = _longest_repeat(x)
+    for what, name in (
+        ("joint positions", "q"),
+        ("joint speeds", "dq"),
+        ("gyro", "gyro"),
+        ("orientation", "gravity"),
+        ("action", "action"),
+    ):
+        repeat = _longest_repeat(arrays[name])
         if repeat > limit:
             raise ExportError(f"frozen {what}: {repeat} identical ticks in a row")
+    moving = np.any(arrays["cmd"] != 0.0, axis=1)
+    for i, name in enumerate(PHM_JOINT_ORDER):  # a single joint may rest while standing
+        repeat = _longest_repeat(arrays["q"][moving][:, [i]])
+        if repeat > MAX_JOINT_REPEAT:
+            raise ExportError(f"frozen {name}: {repeat} identical ticks while moving")
     if np.any(np.all(arrays["action"] == 0.0, axis=1)):
         raise ExportError("ticks with an all-zero action: the policy did not run")
+
+
+def _check_hips(arrays: dict[str, np.ndarray]) -> None:
+    """Each hip has to follow its own action while the robot walks.
+
+    Two swapped hips pass every other check here. In all 8 October walks the right assignment
+    of hips to actions beat every other by 0.46 or more in summed correlation. For thighs and
+    calves the margin is a few percent, so a swap among those is left to PHM's own replay."""
+    walking = np.flatnonzero(arrays["cmd"][:, 0] > 0.0)
+    if len(walking) < MIN_WALKING_TICKS:
+        return
+    follows = np.zeros((4, 4))
+    for joint, action in itertools.product(range(4), range(4)):
+        follows[joint, action] = max(
+            np.corrcoef(
+                arrays["action"][walking[:-lag], action].astype(np.float64),
+                arrays["q"][walking[lag:], joint].astype(np.float64),
+            )[0, 1]
+            for lag in (1, 2, 3)
+        )
+    if not np.all(np.isfinite(follows)):
+        return  # a joint or an action without any motion: judged elsewhere
+    score = {p: sum(follows[i, p[i]] for i in range(4)) for p in itertools.permutations(range(4))}
+    best = max(score, key=score.__getitem__)
+    if score[best] - score[(0, 1, 2, 3)] > HIP_MARGIN:
+        moved = [PHM_JOINT_ORDER[i] for i in range(4) if best[i] != i]
+        raise ExportError(f"swapped joints: {', '.join(moved)} follow each other's actions")
 
 
 def _slope(measured: np.ndarray, expected: np.ndarray) -> float:
@@ -340,14 +385,20 @@ def build_export(
     arrays = _arrays(table, tick_ns / 1e9)
     delay = _check_commands(seq, start_ns, commands, tick_ns, arrays["cmd"])
 
+    if len(tick_ns) < 2:
+        raise ExportError("fewer than two ticks inside the sequence")
     planned = round(seq.duration_s * identity["rate_hz"])
+    gaps = np.diff(tick_ns)
+    measured_hz = 1e9 / float(np.median(gaps))
+    if abs(measured_hz / identity["rate_hz"] - 1.0) > MAX_RATE_ERROR:
+        raise ExportError(f"rate_hz is {identity['rate_hz']}, the ticks come at {measured_hz:.1f}")
     if len(tick_ns) < MIN_TICKS_FRACTION * planned:
         raise ExportError(f"only {len(tick_ns)} of {planned} ticks were logged")
-    gaps = np.diff(tick_ns)
     if gaps.max() > MAX_GAP_S * 1e9:
         raise ExportError(f"no controller tick for {gaps.max() / 1e9:.2f} s")
     _check_live(arrays, round(MAX_GAP_S * identity["rate_hz"]))
     _check_signs_and_units(arrays, np.asarray(identity["default_joint_pos"], dtype=np.float64))
+    _check_hips(arrays)
     span_s = float(tick_ns[-1] - tick_ns[0]) / 1e9
     meta = {
         "recording": recording,

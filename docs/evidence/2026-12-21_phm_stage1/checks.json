@@ -50,7 +50,9 @@
       ],
       "runs_for_the_factors": 27,
       "most_repeated_ticks": 1,
-      "longest_gap_s": 0.059
+      "longest_gap_s": 0.059,
+      "hip_swaps_refused": "48 of 48 (6 pairs on 8 walks)",
+      "longest_repeat_of_one_joint_while_moving_ticks": 6
     }
   },
   "real_ros2": {

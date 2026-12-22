@@ -9,18 +9,26 @@
  * A wait with an absolute CLOCK_REALTIME deadline ends when the wall clock
  * reaches the deadline, so a step back during the wait prolongs it by the size
  * of the step. The kernel does that for a real step; here such waits are cut
- * into short slices that check the stepped clock.
+ * into short slices that check the stepped clock: condition variables, mutexes,
+ * reader-writer locks, semaphores, clock_nanosleep() and futexes through
+ * syscall(). An absolute wall-clock timerfd cannot be cut up, so arming one
+ * aborts the process instead of passing unnoticed. test_clock_shim.py checks
+ * each of them.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/futex.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -32,18 +40,28 @@ static struct schedule {
   struct { long long at_ns, offset_ns; } steps[16];
 } empty, *schedule = &empty;
 
-typedef int (*cond_timedwait_fn)(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
-typedef int (*cond_clockwait_fn)(
-  pthread_cond_t *, pthread_mutex_t *, clockid_t, const struct timespec *);
-typedef int (*sem_timedwait_fn)(sem_t *, const struct timespec *);
-static cond_timedwait_fn real_cond_timedwait;
-static cond_clockwait_fn real_cond_clockwait;
-static sem_timedwait_fn real_sem_timedwait;
+/* The next definition of a function, looked up once. */
+#define REAL(name) ({ \
+    static __typeof__(&name) real; \
+    if (!real) { \
+      real = (__typeof__(&name))dlsym(RTLD_NEXT, #name); \
+    } \
+    real; })
+
+/* dlsym() alone may return the pre-2.3.2 condition variable on x86-64. */
+static __typeof__(&pthread_cond_timedwait) real_cond_timedwait(void)
+{
+  static __typeof__(&pthread_cond_timedwait) real;
+  if (!real) {
+    real = (__typeof__(real))dlvsym(RTLD_NEXT, "pthread_cond_timedwait", "GLIBC_2.3.2");
+  }
+  return real ? real : REAL(pthread_cond_timedwait);
+}
 
 static long long raw_ns(clockid_t id)
 {
   struct timespec ts;
-  syscall(SYS_clock_gettime, id, &ts);
+  REAL(syscall)(SYS_clock_gettime, id, &ts);
   return ts.tv_sec * NS + ts.tv_nsec;
 }
 
@@ -56,14 +74,6 @@ static struct timespec to_timespec(long long ns)
 __attribute__((constructor)) static void init(void)
 {
   /* dlsym() alone may return the pre-2.3.2 condition variable on x86-64. */
-  real_cond_timedwait = (cond_timedwait_fn)dlvsym(
-    RTLD_NEXT, "pthread_cond_timedwait", "GLIBC_2.3.2");
-  if (!real_cond_timedwait) {
-    real_cond_timedwait = (cond_timedwait_fn)dlsym(RTLD_NEXT, "pthread_cond_timedwait");
-  }
-  real_cond_clockwait = (cond_clockwait_fn)dlsym(RTLD_NEXT, "pthread_cond_clockwait");
-  real_sem_timedwait = (sem_timedwait_fn)dlsym(RTLD_NEXT, "sem_timedwait");
-
   int fd = open(getenv("CLOCK_STEPS_FILE"), O_RDONLY);
   void *map = mmap(NULL, sizeof(empty), PROT_READ, MAP_SHARED, fd, 0);
   if (map == MAP_FAILED) {
@@ -85,7 +95,7 @@ static long long offset_ns(void)
 
 int clock_gettime(clockid_t id, struct timespec *ts)
 {
-  int rc = syscall(SYS_clock_gettime, id, ts);
+  int rc = REAL(syscall)(SYS_clock_gettime, id, ts);
   if (rc == 0 && id == CLOCK_REALTIME) {
     *ts = to_timespec(ts->tv_sec * NS + ts->tv_nsec + offset_ns());
   }
@@ -133,7 +143,7 @@ static int sliced_cond_wait(
 {
   struct timespec slice;
   while (next_slice(deadline, &slice)) {
-    int rc = real_cond_clockwait(cond, mutex, CLOCK_REALTIME, &slice);
+    int rc = REAL(pthread_cond_clockwait)(cond, mutex, CLOCK_REALTIME, &slice);
     if (rc != ETIMEDOUT) {
       return rc;
     }
@@ -147,7 +157,7 @@ int pthread_cond_timedwait(
 {
   /* glibc keeps the clock chosen with pthread_condattr_setclock() here. */
   int monotonic = cond->__data.__wrefs & 2;
-  return monotonic ? real_cond_timedwait(cond, mutex, deadline)
+  return monotonic ? real_cond_timedwait()(cond, mutex, deadline)
                    : sliced_cond_wait(cond, mutex, deadline);
 }
 
@@ -156,14 +166,143 @@ int pthread_cond_clockwait(
   const struct timespec *restrict deadline)
 {
   return clock == CLOCK_REALTIME ? sliced_cond_wait(cond, mutex, deadline)
-                                 : real_cond_clockwait(cond, mutex, clock, deadline);
+                                 : REAL(pthread_cond_clockwait)(cond, mutex, clock, deadline);
+}
+
+/* Functions that return the error: repeat ``wait`` on the wall clock until it ends otherwise. */
+#define SLICED(deadline, wait) do { \
+    struct timespec slice; \
+    while (next_slice(deadline, &slice)) { \
+      int rc = wait; \
+      if (rc != ETIMEDOUT) { \
+        return rc; \
+      } \
+    } \
+    return ETIMEDOUT; \
+} while (0)
+
+int pthread_mutex_timedlock(pthread_mutex_t *restrict m, const struct timespec *restrict deadline)
+{
+  if (pthread_mutex_trylock(m) == 0) {
+    return 0;  /* also with a deadline in the past */
+  }
+  SLICED(deadline, REAL(pthread_mutex_timedlock)(m, &slice));
+}
+
+int pthread_mutex_clocklock(
+  pthread_mutex_t *restrict m, clockid_t clock, const struct timespec *restrict deadline)
+{
+  return clock == CLOCK_REALTIME ? pthread_mutex_timedlock(m, deadline)
+                                 : REAL(pthread_mutex_clocklock)(m, clock, deadline);
+}
+
+int pthread_rwlock_timedrdlock(
+  pthread_rwlock_t *restrict l, const struct timespec *restrict deadline)
+{
+  if (pthread_rwlock_tryrdlock(l) == 0) {
+    return 0;
+  }
+  SLICED(deadline, REAL(pthread_rwlock_timedrdlock)(l, &slice));
+}
+
+int pthread_rwlock_timedwrlock(
+  pthread_rwlock_t *restrict l, const struct timespec *restrict deadline)
+{
+  if (pthread_rwlock_trywrlock(l) == 0) {
+    return 0;
+  }
+  SLICED(deadline, REAL(pthread_rwlock_timedwrlock)(l, &slice));
+}
+
+int pthread_rwlock_clockrdlock(
+  pthread_rwlock_t *restrict l, clockid_t clock, const struct timespec *restrict deadline)
+{
+  return clock == CLOCK_REALTIME ? pthread_rwlock_timedrdlock(l, deadline)
+                                 : REAL(pthread_rwlock_clockrdlock)(l, clock, deadline);
+}
+
+int pthread_rwlock_clockwrlock(
+  pthread_rwlock_t *restrict l, clockid_t clock, const struct timespec *restrict deadline)
+{
+  return clock == CLOCK_REALTIME ? pthread_rwlock_timedwrlock(l, deadline)
+                                 : REAL(pthread_rwlock_clockwrlock)(l, clock, deadline);
 }
 
 int sem_timedwait(sem_t *restrict sem, const struct timespec *restrict deadline)
 {
   struct timespec slice;
+  if (sem_trywait(sem) == 0) {
+    return 0;
+  }
   while (next_slice(deadline, &slice)) {
-    int rc = real_sem_timedwait(sem, &slice);
+    int rc = REAL(sem_timedwait)(sem, &slice);
+    if (rc == 0 || errno != ETIMEDOUT) {
+      return rc;
+    }
+  }
+  errno = ETIMEDOUT;
+  return -1;
+}
+
+int sem_clockwait(sem_t *restrict sem, clockid_t clock, const struct timespec *restrict deadline)
+{
+  return clock == CLOCK_REALTIME ? sem_timedwait(sem, deadline)
+                                 : REAL(sem_clockwait)(sem, clock, deadline);
+}
+
+int clock_nanosleep(clockid_t clock, int flags, const struct timespec *t, struct timespec *rest)
+{
+  struct timespec slice;
+  if (clock != CLOCK_REALTIME || !(flags & TIMER_ABSTIME)) {
+    return REAL(clock_nanosleep)(clock, flags, t, rest);
+  }
+  while (next_slice(t, &slice)) {
+    int rc = REAL(clock_nanosleep)(clock, flags, &slice, NULL);
+    if (rc != 0) {
+      return rc;
+    }
+  }
+  return 0;
+}
+
+int timerfd_settime(int fd, int flags, const struct itimerspec *t, struct itimerspec *old)
+{
+  char path[64], line[128];
+  snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd);
+  FILE *info = flags & TFD_TIMER_ABSTIME ? fopen(path, "r") : NULL;
+  int wall = 0, id;
+  while (info && fgets(line, sizeof(line), info)) {
+    wall = wall || (sscanf(line, "clockid: %d", &id) == 1 && id == CLOCK_REALTIME);
+  }
+  if (info) {
+    fclose(info);
+  }
+  /* A time of a few ns only means "now". */
+  if (wall && t->it_value.tv_sec > 0) {
+    fprintf(stderr, "clock_step_shim: absolute wall-clock timerfd is not emulated\n");
+    abort();
+  }
+  return REAL(timerfd_settime)(fd, flags, t, old);
+}
+
+long syscall(long number, ...)
+{
+  va_list ap;
+  long a[6];
+  va_start(ap, number);
+  for (int i = 0; i < 6; ++i) {
+    a[i] = va_arg(ap, long);
+  }
+  va_end(ap);
+  const struct timespec *deadline = (const struct timespec *)a[3];
+  int command = a[1] & FUTEX_CMD_MASK;
+  int absolute = command == FUTEX_WAIT_BITSET && a[1] & FUTEX_CLOCK_REALTIME;
+  if (number != SYS_futex || !absolute || !deadline) {
+    return REAL(syscall)(number, a[0], a[1], a[2], a[3], a[4], a[5]);
+  }
+  struct timespec slice;
+  while (next_slice(deadline, &slice)) {
+    long rc = REAL(syscall)(number, a[0], a[1], a[2], &slice, a[4], a[5]);
     if (rc == 0 || errno != ETIMEDOUT) {
       return rc;
     }

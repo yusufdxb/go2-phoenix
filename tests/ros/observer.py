@@ -112,6 +112,7 @@ def main(
     add=(),
     signals=(),
     resume_after=None,
+    add_after=0.0,
     lowstate_readers=1,
     wait_for_motion=False,
     deadman_first=False,
@@ -124,7 +125,7 @@ def main(
     Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
     appear, and ``signals`` [(pid, signal)] are sent. Stopped processes continue after
-    ``resume_after`` seconds."""
+    ``resume_after`` seconds, and the publishers in ``add`` appear after ``add_after``."""
     rclpy.init()
     node = rclpy.create_node("observer")
     qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -224,6 +225,8 @@ def main(
     for f in feeds:
         if f.name in release:
             f.msg = WirelessController(keys=0)
+    if add_after:
+        spin_until(start + at + add_after)
     feeds += [feed(name) for name in add]
     if resume_after is not None:
         spin_until(start + at + resume_after)

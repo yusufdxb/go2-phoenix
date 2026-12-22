@@ -10,6 +10,8 @@ Release-style summary of past Phoenix milestones.
   was kept if its publisher died.
 - Log: four timing columns and a `.run.json`; `real_world/export_phm.py` writes PHM's format.
 - Policy node: a second `/cmd_vel` publisher latches `cmd_vel_contention`; `/phoenix/policy_state` reports each policy step.
+- Bridge: a replaced publisher latches hold as well, however long the pause, so a restarted policy or deadman node always
+  needs a restarted bridge. Procedure: [After a latch](DEVELOPMENT.md#after-a-latch).
 - [docs/phm_stage1_recording.md](phm_stage1_recording.md), with smaller sequences compared and one drafted, not adopted.
 
 ## 2026-12-21: safety timeouts no longer depend on the wall clock
@@ -17,6 +19,7 @@ Release-style summary of past Phoenix milestones.
 - After a 30 s step back, the lowcmd bridge, both deadman nodes and the policy node stopped publishing until the
   clock caught up. After a step forward the bridge latched although nothing had failed. All now use the monotonic clock.
 - The bridge latches hold when a second node publishes joint targets, the estop heartbeat or motor commands.
+  Restarting a killed policy or deadman node within about 20 s has the same effect, because the killed one is still in the graph.
 - `tests/ros`: real processes under FastDDS and CycloneDDS, in CI. Software only, not run on the robot.
 
 ## 2026-09-30: evidence reconciliation (docs only)
