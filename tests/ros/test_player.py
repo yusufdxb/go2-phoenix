@@ -21,8 +21,10 @@ BACK = -30.0
 @pytest.fixture
 def play(run, policy, tmp_path):
     def go(offset=0.0, signals=(), **scenario):
-        for old in tmp_path.iterdir():
-            old.unlink()
+        def clean():
+            for old in tmp_path.iterdir():
+                old.unlink()
+
         config, onnx = policy[1], policy[3]
         log = tmp_path / "log.parquet"
         nodes = {
@@ -42,6 +44,7 @@ def play(run, policy, tmp_path):
             duration=DURATION,
             lowstate_readers=3,
             wait_for_motion=True,
+            prepare=clean,
             **scenario,
         )
 

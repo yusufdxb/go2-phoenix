@@ -41,6 +41,9 @@ class Feed:
 def lowstate():
     msg = LowState()
     msg.imu_state.quaternion = [1.0, 0.0, 0.0, 0.0]
+    msg.bms_state.soc = 80
+    for motor in msg.motor_state:
+        motor.temperature = 30
     return msg
 
 

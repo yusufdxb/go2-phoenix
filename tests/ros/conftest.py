@@ -87,7 +87,7 @@ def run(rmw, shim):
     ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
     host stalled the observer measured the host, not the nodes, and is repeated."""
 
-    def go(nodes, signals=(), expect_startup_latch=False, **scenario):
+    def go(nodes, signals=(), expect_startup_latch=False, prepare=None, **scenario):
         schedule = shim.with_name("schedule")
         env = {
             **os.environ,
@@ -100,6 +100,8 @@ def run(rmw, shim):
         stepped = {**env, "LD_PRELOAD": str(shim), "CLOCK_STEPS_FILE": str(schedule)}
         for _ in range(4):
             schedule.write_bytes(bytes(4096))
+            if prepare is not None:
+                prepare()
             processes = {}
 
             def start(names, processes=processes):
@@ -109,7 +111,7 @@ def run(rmw, shim):
                         [sys.executable, *_program(module), *args],
                         env=stepped,
                         cwd=REPO,
-                        stdout=subprocess.DEVNULL,
+                        stdout=open(shim.with_name(f"{name}.out"), "w"),
                         stderr=open(shim.with_name(f"{name}.log"), "w"),
                     )
 
@@ -136,7 +138,12 @@ def run(rmw, shim):
                     pids = json.dumps({n: p.pid for n, p in processes.items()}) + "\n"
                 out, _ = observer.communicate(pids, timeout=150)
                 errors = shim.with_name("observer.log").read_text()
-                logs = {n: shim.with_name(f"{n}.log").read_text()[-3000:] for n in processes}
+                logs = {
+                    n: "".join(
+                        shim.with_name(f"{n}.{x}").read_text()[-3000:] for x in ("out", "log")
+                    )
+                    for n in processes
+                }
                 if observer.returncode == NOT_READY:
                     # A slow host can trip a real timeout before the scenario begins.
                     why = f"{errors[-300:]} {logs}"
