@@ -70,8 +70,20 @@ class World:
         self.causes: dict[str, int | None] = {}
         self.problems: list[str] = []
         self.last_target_ns = 0
+        self.outage_s: float | None = None  # drawn at random if not set
+        self.told = [""]
+        self.fabric.subs["/phoenix/bridge_state"].append(
+            ("judge", lambda m: self.told.append(m.data))
+        )
         self.fabric.every(50, self._remote)
         self.fabric.every(200, self._watch)
+
+    def active(self, bridge=None) -> list[int]:
+        names = self.frames if bridge is None else [bridge._name]
+        return [t for name in names for t, kp, _ in self.frames[name] if kp == ACTIVE_KP]
+
+    def said(self) -> str:
+        return self.told[-1]
 
     # --- the world
 
@@ -103,7 +115,7 @@ class World:
     def freeze(self, nodes) -> None:
         for name in self.alive(nodes)[-1:]:
             self.fabric.freeze(name)
-            seconds = self.rng.uniform(0.02, 0.7)
+            seconds = self.outage_s or self.rng.uniform(0.02, 0.7)
             self.at(seconds, lambda n=name: n in self.fabric.waiting and self.fabric.wake(n))
 
     def start_bridge(self) -> None:
@@ -153,10 +165,12 @@ class World:
             self.at(self.rng.uniform(0.02, 0.8), lambda: self.move(True))
         elif name == "radio off":
             self.radio = False
-            self.at(self.rng.uniform(0.05, 1.5), lambda: setattr(self, "radio", True))
+            self.at(
+                self.outage_s or self.rng.uniform(0.05, 1.5), lambda: setattr(self, "radio", True)
+            )
         elif name == "robot silent":
             self.stack.robot_alive = False
-            seconds = self.rng.uniform(0.05, 0.6)
+            seconds = self.outage_s or self.rng.uniform(0.05, 0.6)
             self.at(seconds, lambda: setattr(self.stack, "robot_alive", True))
         elif name == "fall":
             self.stack.tilt = 1.5

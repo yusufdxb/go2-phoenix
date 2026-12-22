@@ -407,8 +407,6 @@ class LowCmdBridge(Node):
             ever |= now
             if topic == self._out_topic:
                 self._other_writer = len(now) > 1
-            if len(ever) > 1:
-                self._lose(f"second or replaced publisher on {topic}")
         first = self._first_frame_ns
         newcomer = first is None or now_ns - first < NEWCOMER_S * 1e9
         if self._other_writer and newcomer and self._last_target_unitree is None:
@@ -416,6 +414,9 @@ class LowCmdBridge(Node):
             self._lose(f"another writer on {self._out_topic}, this bridge withdraws")
             self._withdrawn = True
             self.destroy_publisher(self._pub)
+        for topic, ever in self._writers.items():
+            if len(ever) > 1:
+                self._lose(f"second or replaced publisher on {topic}")
 
     def _targets_had_stopped(self) -> bool:
         return self._is_command_stale(time.monotonic_ns())
