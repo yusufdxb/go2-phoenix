@@ -19,6 +19,12 @@ NOT_READY = 3
 STARTUP_LATCH = "bridge latching to hold: no /phoenix/estop publisher"
 
 
+def _program(module: str) -> list[str]:
+    if module.endswith(".py"):  # a helper of these tests
+        return [str(HERE / module)]
+    return ["-m", f"phoenix.sim2real.{module}"]
+
+
 @pytest.fixture(scope="session", params=["rmw_fastrtps_cpp", "rmw_cyclonedds_cpp"])
 def rmw(request):
     from ament_index_python.packages import PackageNotFoundError, get_package_prefix
@@ -94,35 +100,48 @@ def run(rmw, shim):
         stepped = {**env, "LD_PRELOAD": str(shim), "CLOCK_STEPS_FILE": str(schedule)}
         for _ in range(4):
             schedule.write_bytes(bytes(4096))
-            processes = {
-                name: subprocess.Popen(
-                    [sys.executable, "-m", f"phoenix.sim2real.{module}", *args],
-                    env=stepped,
-                    cwd=REPO,
-                    stdout=subprocess.DEVNULL,
-                    stderr=open(shim.with_name(f"{name}.log"), "w"),
-                )
-                for name, (module, *args) in nodes.items()
-            }
+            processes = {}
+
+            def start(names, processes=processes):
+                for name in names:
+                    module, *args = nodes[name]
+                    processes[name] = subprocess.Popen(
+                        [sys.executable, *_program(module), *args],
+                        env=stepped,
+                        cwd=REPO,
+                        stdout=subprocess.DEVNULL,
+                        stderr=open(shim.with_name(f"{name}.log"), "w"),
+                    )
+
+            deadman_first = "deadman" in nodes and len(nodes) > 1
             order = {
                 "schedule": str(schedule),
-                "signals": [(processes[name].pid, int(s)) for name, s in signals],
+                "signals": [(name, int(s)) for name, s in signals],
+                "deadman_first": deadman_first,
                 **scenario,
             }
+            start(["deadman"] if deadman_first else nodes)
+            observer = subprocess.Popen(
+                [sys.executable, str(HERE / "observer.py"), json.dumps(order)],
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=open(shim.with_name("observer.log"), "w+"),
+                text=True,
+            )
             try:
-                observer = subprocess.run(
-                    [sys.executable, str(HERE / "observer.py"), json.dumps(order)],
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                )
-                logs = {n: shim.with_name(f"{n}.log").read_text()[-3000:] for n in nodes}
+                pids = None
+                if deadman_first and observer.stdout.readline():
+                    start([name for name in nodes if name != "deadman"])
+                    pids = json.dumps({n: p.pid for n, p in processes.items()}) + "\n"
+                out, _ = observer.communicate(pids, timeout=150)
+                errors = shim.with_name("observer.log").read_text()
+                logs = {n: shim.with_name(f"{n}.log").read_text()[-3000:] for n in processes}
                 if observer.returncode == NOT_READY:
                     # A slow host can trip a real timeout before the scenario begins.
-                    why = f"{observer.stderr[-300:]} {logs}"
+                    why = f"{errors[-300:]} {logs}"
                     continue
-                assert observer.returncode == 0, f"{observer.stderr[-2000:]} {logs}"
+                assert observer.returncode == 0, f"{errors[-2000:]} {logs}"
                 if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
                     why = f"the bridge latched at the start {logs}"
                     continue
@@ -130,10 +149,14 @@ def run(rmw, shim):
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died}"
             finally:
+                observer.kill()
+                observer.wait()
                 for p in processes.values():
                     p.kill()
                     p.wait()
-            result = json.loads(observer.stdout.splitlines()[-1])
+            result = json.loads(out.splitlines()[-1])
+            for name, text in logs.items():  # shown by pytest if the test fails
+                print(f"--- {name}\n{text}")
             if not result["stalls"]:
                 return result["seen"]
             why = "the host stalled the observer"
