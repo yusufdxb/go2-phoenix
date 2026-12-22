@@ -79,7 +79,12 @@ INPUTS = {
     "imu": ("/imu/data", Imu, 100, imu),
     "teleop": ("/cmd_vel", Twist, 20, twist),
 }
+RELEASED = {
+    "remote": lambda: WirelessController(keys=0),
+    "joy": lambda: Joy(buttons=[0] * 6),
+}
 OUTPUTS = {
+    "joints": ("/joint_states", JointState, lambda m: round(m.position[0], 6)),
     "cmd": ("/cmd_vel", Twist, lambda m: [m.linear.x, m.angular.z]),
     "lowcmd": ("/lowcmd_dry", LowCmd, lambda m: [m.motor_cmd[0].kp, m.motor_cmd[0].q]),
     "estop": ("/phoenix/estop", Bool, lambda m: m.data),
@@ -113,6 +118,7 @@ def main(
     signals=(),
     resume_after=None,
     add_after=0.0,
+    during=None,
     lowstate_readers=1,
     wait_for_motion=False,
     deadman_first=False,
@@ -125,7 +131,9 @@ def main(
     Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
     appear, and ``signals`` [(pid, signal)] are sent. Stopped processes continue after
-    ``resume_after`` seconds, and the publishers in ``add`` appear after ``add_after``."""
+    ``resume_after`` seconds, and the publishers in ``add`` appear after ``add_after``.
+    ``during`` is a second set of ``signals``, ``stop`` and ``release``, ``after`` seconds later:
+    what happens while a process is frozen."""
     rclpy.init()
     node = rclpy.create_node("observer")
     qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -163,9 +171,9 @@ def main(
             print("the deadman never reported a held button", file=sys.stderr)
             sys.exit(3)
         node.destroy_subscription(waiting)
-        print("deadman held", flush=True)
-        pids = json.loads(sys.stdin.readline())
-        signals = [(pids[name], number) for name, number in signals]
+    print("start the others", flush=True)
+    pids = json.loads(sys.stdin.readline())
+    signals = [(pids[name], number) for name, number in signals]
 
     # The bridge latches hold if /lowstate arrives before the first deadman message, so the
     # robot stays silent until every reader of its state is up and has heard the deadman.
@@ -224,10 +232,18 @@ def main(
     feeds[:] = [f for f in feeds if f.name not in stop]
     for f in feeds:
         if f.name in release:
-            f.msg = WirelessController(keys=0)
+            f.msg = RELEASED[f.name]()
     if add_after:
         spin_until(start + at + add_after)
     feeds += [feed(name) for name in add]
+    if during:
+        spin_until(start + at + during["after"])
+        for name, number in during.get("signals", ()):
+            os.kill(pids[name], number)
+        feeds[:] = [f for f in feeds if f.name not in during.get("stop", ())]
+        for f in feeds:
+            if f.name in during.get("release", ()):
+                f.msg = RELEASED[f.name]()
     if resume_after is not None:
         spin_until(start + at + resume_after)
         for pid, _ in signals:

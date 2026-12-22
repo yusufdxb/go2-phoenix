@@ -532,6 +532,10 @@ class SequenceRunner:
         self._leave = True
         self._stop(outcome, now_ns)
 
+    def stalled(self, now_ns: int) -> None:
+        """The process was away while a command was being prepared."""
+        self._stop("runner_stalled", now_ns)
+
     def _stop(self, outcome: str, now_ns: int) -> None:
         if self.outcome is not None:
             return

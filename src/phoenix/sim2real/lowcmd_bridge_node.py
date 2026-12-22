@@ -33,7 +33,9 @@ Safety posture (this is a hardware-actuation node — read carefully):
   running at once, from whatever posture the robot is in. Before a restart: zero command,
   robot supported, policy node stopped. See ``docs/DEVELOPMENT.md``, "After a latch".
 * **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and the
-  motors are left with its last command. Only the robot's own remote is left then.
+  motors are left with its last command. Only the robot's own remote is left then. When it
+  runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
+  targets and deadman alike, says nothing about now.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -69,6 +71,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Float64MultiArray
 from unitree_go.msg import LowCmd, LowState
 
+from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.motor_crc import (
     PHOENIX_FOR_MOTOR,
     LowCmdRaw,
@@ -152,11 +155,18 @@ class LowCmdBridge(Node):
             depth=10,
         )
 
+        # Only the newest target and state count. The deadman keeps its queue: at depth 1 a
+        # short "stop" could be overwritten by the next "held" before it is read.
+        newest = QoSProfile(
+            reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=1
+        )
+        self._liveness = NodeLiveness(cfg.watchdog_s)
+
         self._sub_cmd = self.create_subscription(
-            Float64MultiArray, cfg.cmd_topic, self._on_cmd, qos_be
+            Float64MultiArray, cfg.cmd_topic, self._on_cmd, newest
         )
         self._sub_state = self.create_subscription(
-            LowState, cfg.lowstate_topic, self._on_lowstate, qos_be
+            LowState, cfg.lowstate_topic, self._on_lowstate, newest
         )
         self._sub_estop = self.create_subscription(Bool, cfg.estop_topic, self._on_estop, qos_be)
 
@@ -171,9 +181,22 @@ class LowCmdBridge(Node):
             f"clip={MAX_DELTA_PER_STEP_RAD} rad/step"
         )
 
+    def _still_running(self) -> bool:
+        """False, and latched, if this process was away for longer than the watchdog."""
+        if self._liveness.running():
+            return True
+        if not self._estop_latched:
+            self.get_logger().error(
+                f"bridge latching to hold: this node did not run for {self._liveness.away_s:.2f} s"
+            )
+            self._estop_latched = True
+        return False
+
     # --- subscriptions ------------------------------------------------------
 
     def _on_cmd(self, msg: Float64MultiArray) -> None:
+        if not self._still_running():
+            return
         if len(msg.data) != 12:
             self.get_logger().warn(f"ignoring command with len={len(msg.data)} (expected 12)")
             return
@@ -182,7 +205,7 @@ class LowCmdBridge(Node):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
         self._last_cmd_phoenix = arr
-        self._last_cmd_time_ns = time.monotonic_ns()
+        self._last_cmd_time_ns = self._liveness.arrival_ns()
 
     def _on_lowstate(self, msg: LowState) -> None:
         q = np.zeros(12, dtype=np.float32)
@@ -194,8 +217,9 @@ class LowCmdBridge(Node):
         self._last_measured_unitree = q
 
     def _on_estop(self, msg: Bool) -> None:
+        self._still_running()
         self._last_estop_value = bool(msg.data)
-        self._last_estop_ns = time.monotonic_ns()
+        self._last_estop_ns = self._liveness.arrival_ns()
         if msg.data and not self._estop_latched:
             self.get_logger().warn("/phoenix/estop True; bridge latching to hold")
         if msg.data:
@@ -204,6 +228,8 @@ class LowCmdBridge(Node):
     # --- tick ---------------------------------------------------------------
 
     def _tick(self) -> None:
+        self._still_running()
+        self._liveness.tick()
         if self._last_measured_unitree is None:
             # Haven't observed any LowState yet — stay silent.
             return
@@ -302,6 +328,9 @@ class LowCmdBridge(Node):
             msg.motor_cmd[i].kd = kd
         msg.crc = crc
 
+        # Frozen since this tick began: the target is from before. The next tick sends hold.
+        if not self._estop_latched and not self._still_running():
+            return
         self._pub.publish(msg)
 
 

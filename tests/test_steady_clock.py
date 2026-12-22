@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -13,15 +15,18 @@ from phoenix.sim2real.steady_timer import SteadyTimer
 
 SIM2REAL = Path(__file__).resolve().parents[1] / "src/phoenix/sim2real"
 NOW = 10**12
-#: Header stamps are the only use of the node clock.
-STAMP = "now = self.get_clock().now().to_msg()"
+#: The header stamp, and the one timer, which names the steady clock.
+ALLOWED = {
+    "now = self.get_clock().now().to_msg()",
+    "self._timer = node.create_timer(period_s, callback, clock=steady)",
+}
 
 
 @pytest.mark.parametrize("path", sorted(SIM2REAL.glob("*.py")), ids=lambda p: p.name)
 def test_no_wall_clock_in_the_deploy_stack(path) -> None:
     wall = re.compile(r"get_clock\(|create_timer\(|time\.time(_ns)?\(|create_rate\(")
     lines = [line.strip() for line in path.read_text().splitlines()]
-    assert [line for line in lines if wall.search(line) and line != STAMP] == []
+    assert [line for line in lines if wall.search(line) and line not in ALLOWED] == []
 
 
 def test_a_receipt_time_in_the_future_is_not_fresh() -> None:
@@ -36,26 +41,38 @@ def test_a_receipt_time_in_the_future_is_not_fresh() -> None:
         assert not deadman_should_estop(last_input_ns=ns, button_held=True, **clock)
 
 
-def test_timer_paces_and_ends_with_the_node() -> None:
-    class Guard:
-        calls = 0
-        destroyed = False
+class FakeNode:
+    """Only what SteadyTimer asks of a node. Real nodes are covered by tests/ros."""
 
-        def trigger(self):
+    def __init__(self) -> None:
+        self.wakes = 0
+        self.destroyed = False
+
+    def create_timer(self, period_s, callback, clock):
+        self.timer = (period_s, callback, clock)
+
+    def create_guard_condition(self, callback):
+        callback()  # does nothing: the tick belongs to the timer
+
+        def trigger():
             if self.destroyed:
                 raise RuntimeError("destroyed")
-            self.calls += 1
+            self.wakes += 1
 
-    class Node:
-        def create_guard_condition(self, _callback):
-            return guard
+        return types.SimpleNamespace(trigger=trigger)
 
-    guard = Guard()
-    SteadyTimer(Node(), 0.01, lambda: None)
+
+def test_the_tick_is_a_steady_timer_and_the_thread_only_wakes(monkeypatch) -> None:
+    clock = types.ModuleType("rclpy.clock")
+    clock.ClockType = types.SimpleNamespace(STEADY_TIME="steady")
+    clock.Clock = lambda clock_type: clock_type
+    monkeypatch.setitem(sys.modules, "rclpy", types.ModuleType("rclpy"))
+    monkeypatch.setitem(sys.modules, "rclpy.clock", clock)
+    node, ticks = FakeNode(), []
+    timer = SteadyTimer(node, 0.01, lambda: ticks.append(1))
+    assert node.timer[0] == 0.01 and node.timer[2] == "steady"
     time.sleep(0.3)
-    assert 10 <= guard.calls <= 31
-    guard.destroyed = True
-    time.sleep(0.05)
-    calls, guard.destroyed = guard.calls, False
-    time.sleep(0.05)
-    assert guard.calls == calls
+    assert 5 <= node.wakes <= 16 and not ticks
+    node.destroyed = True
+    timer._thread.join(timeout=1.0)
+    assert not timer._thread.is_alive()

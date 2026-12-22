@@ -41,6 +41,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool
 from unitree_go.msg import WirelessController
 
+from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.safety import deadman_should_estop
 from phoenix.sim2real.steady_timer import SteadyTimer
 
@@ -59,12 +60,13 @@ class WirelessEstopNode(Node):
 
         self._last_msg_time_ns: int | None = None
         self._button_held: bool = False
+        self._reported = False
 
         # /wirelesscontroller is published BEST_EFFORT by the Unitree SDK; match it.
         qos_in = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
             history=HistoryPolicy.KEEP_LAST,
-            depth=10,
+            depth=1,
         )
         # /phoenix/estop subscribers (policy + lowcmd_bridge) are BEST_EFFORT.
         qos_out = QoSProfile(
@@ -77,6 +79,9 @@ class WirelessEstopNode(Node):
             WirelessController, "/wirelesscontroller", self._on_msg, qos_in
         )
         self._pub = self.create_publisher(Bool, estop_topic, qos_out)
+        # Ticks faster than it publishes, so that a message is never taken for much older.
+        self._liveness = NodeLiveness(joy_timeout_s)
+        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
@@ -85,10 +90,11 @@ class WirelessEstopNode(Node):
         )
 
     def _on_msg(self, msg: WirelessController) -> None:
-        self._last_msg_time_ns = time.monotonic_ns()
+        self._last_msg_time_ns = self._liveness.arrival_ns()
         self._button_held = bool(int(msg.keys) & self._button_mask)
 
     def _tick(self) -> None:
+        self._liveness.running()  # before anything else, whatever the button says
         now_ns = time.monotonic_ns()
         estopped = deadman_should_estop(
             last_input_ns=self._last_msg_time_ns,
@@ -97,7 +103,14 @@ class WirelessEstopNode(Node):
             timeout_s=self._joy_timeout_s,
         )
         msg = Bool()
-        msg.data = bool(estopped)
+        # After a freeze the button is unknown, also when its queued messages say "held". This
+        # is final: whoever listens has latched, or must.
+        msg.data = bool(estopped) or not self._liveness.running()
+        if self._liveness.away_s is not None and not self._reported:
+            self._reported = True
+            self.get_logger().error(
+                f"this node did not run for {self._liveness.away_s:.2f} s: stop until restarted"
+            )
         self._pub.publish(msg)
 
 

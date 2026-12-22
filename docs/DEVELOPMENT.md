@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-476 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 102 are marked `sim`/`ros` and deselected
-here; re-measured 2026-12-21 with the CI command in a clean Python 3.10 venv:
-476 passed, 6 skipped, 102 deselected; the sixth skip needs
+497 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 136 are marked `sim`/`ros` and deselected
+here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
+497 passed, 6 skipped, 136 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -74,12 +74,20 @@ pytest tests -m ros    # requires ROS 2 and the unitree_go messages; run in CI u
 Timeouts and control timers run on `CLOCK_MONOTONIC`, so a step of the wall clock (NTP, a board without a clock
 battery) neither hides a dead node nor stops a healthy one. `tests/ros` starts the shipped nodes as real processes, steps their
 wall clock by 30 s both ways, and kills, freezes and duplicates them. It shows what the software commands, with the bridge in dry
-mode; it is not evidence about the robot. A frozen bridge still leaves the motors with their last command: nothing in
-this repository catches that.
+mode; it is not evidence about the robot.
+
+A node that did not run for longer than its shortest timeout (bridge and policy node 0.2 s, deadman nodes 0.5 s, state bridge 0.2 s)
+does not trust anything that queued up meanwhile. The bridge and the policy node latch, a deadman node says stop, the state bridge
+falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, the motors keep their last command:
+nothing in this repository catches that.
+
+Not covered: a message delayed on its way, for example a deadman on another computer over a bad network. The messages carry no
+send time that could be compared, so they count from their arrival. The bridge also does not check the age of `/lowstate` itself; the
+policy node does, through the state bridge.
 
 ### After a latch
 
-The bridge latches for good on a stop, a lost deadman, or a second or replaced publisher. **The latch does not stop the policy,
+The bridge latches for good on a stop, a lost deadman, a second or replaced publisher, or after it was frozen itself. **The latch does not stop the policy,
 and a restarted bridge follows a running policy at once, from whatever posture the robot is in.** So:
 
 1. Zero command. Robot supported or lying. One person holds the robot's own remote.

@@ -150,8 +150,8 @@ def run(rmw, shim):
             )
             try:
                 pids = None
-                if deadman_first and observer.stdout.readline():
-                    start([name for name in nodes if name != "deadman"])
+                if observer.stdout.readline():
+                    start([name for name in nodes if name not in processes])
                     pids = json.dumps({n: p.pid for n, p in processes.items()}) + "\n"
                 out, _ = observer.communicate(pids, timeout=150)
                 errors = shim.with_name("observer.log").read_text()
@@ -169,7 +169,8 @@ def run(rmw, shim):
                 if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
                     why = f"the bridge latched at the start {logs}"
                     continue
-                signalled = {*may_exit, *(name for name, _ in signals)}
+                later = (scenario.get("during") or {}).get("signals", ())
+                signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died}"
             finally:

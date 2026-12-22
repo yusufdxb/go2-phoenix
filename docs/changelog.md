@@ -2,6 +2,23 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-22: a frozen node no longer takes queued messages for fresh
+
+**`main` from `dcfb2ec` up to this fix had a safety defect. Do not run or port the deploy nodes from those commits.** The clock fix of
+2026-12-21 ran the control ticks from a guard condition, which rclpy serves after subscriptions. A node that had been frozen (a
+stalled host, SIGSTOP) therefore read its queued messages first, with a current time. After a 2 s freeze the bridge went on
+driving at kp 25 without a latch; with the policy and the deadman dead by then, it still did so for 0.2 s under CycloneDDS. Found in
+software, while porting.
+
+Older than that, and fixed as well: after a freeze a deadman node reported a lost remote as held for 0.5 s, and the state bridge passed
+on old states as new.
+
+- `sim2real/liveness.py`: every callback first asks whether its own node kept running. A node that was away for longer than its
+  shortest timeout latches (bridge, policy node), says stop (deadman nodes) or falls silent (state bridge) until it is restarted. A
+  message counts as having arrived at the last tick, not when its callback ran.
+- The tick is a real timer again, on the steady clock. Targets and sensor data have queue depth 1.
+- `tests/ros/test_frozen_nodes.py`: every node frozen for 2 s, under both RMWs.
+
 ## 2026-12-21: 60 s recording sequence for policy-health-monitor (software only)
 
 - `configs/sequences/phm_stage1_v1.csv` and `sim2real/command_sequence{,_node}.py`: hashed command

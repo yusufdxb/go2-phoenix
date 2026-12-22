@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from phoenix.real_world import run_identity
+from phoenix.sim2real import liveness
 
 REPO = Path(__file__).resolve().parents[1]
 SEQUENCE = REPO / "configs/sequences/phm_stage1_v1.csv"
@@ -62,9 +63,11 @@ MESSAGES = {
             "angular_velocity": Obj(),
             "linear_acceleration": Obj(),
         },
+        "Joy": lambda: {"buttons": [0, 0, 0, 0, 1, 0]},
         "JointState": lambda: {"header": Obj(), "name": [], "position": [], "velocity": []},
     },
     "unitree_go": {
+        "WirelessController": lambda: {"keys": 2},
         "LowState": lambda: {
             "motor_state": _motors(20, "q", "dq", "tau_est", "temperature"),
             "imu_state": Obj(),
@@ -109,7 +112,7 @@ class Fabric:
             if timer[0] > t_ns:
                 self.now_ns = t_ns
                 return
-            self.now_ns = timer[0]
+            self.now_ns = max(self.now_ns, timer[0])  # a test may have jumped ahead
             timer[0] += timer[1]
             if timer[2] not in self.dead and timer[2] not in self.paused:
                 timer[3]()
@@ -285,6 +288,8 @@ class Stack:
         self.modules = {}
         for name in (
             "lowstate_bridge_node",
+            "deadman_joy_node",
+            "wireless_estop_node",
             "lowcmd_bridge_node",
             "ros2_policy_node",
             "command_sequence_node",
@@ -297,7 +302,7 @@ class Stack:
         monkeypatch.setattr(self.modules["lowcmd_bridge_node"], "compute_crc", lambda _raw: 1)
         clock = Obj(monotonic_ns=lambda: fabric.now_ns, monotonic=lambda: fabric.now_ns / 1e9)
         node = self.modules["command_sequence_node"]
-        for mod in self.modules.values():
+        for mod in (liveness, *self.modules.values()):
             if hasattr(mod, "time"):
                 monkeypatch.setattr(mod, "time", clock)
             if hasattr(mod, "SteadyTimer"):  # paced by the simulated clock instead of a thread
