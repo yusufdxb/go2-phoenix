@@ -85,3 +85,21 @@ Changed code is tested against the unchanged tests' intent: where a test pinned 
 - **E5 did not hold for two sources, in 4 of the first 24 runs with FastDDS** (0 of 33 with CycloneDDS): the bridge drove for up to 2.6 s after the second publisher existed, because FastDDS had not discovered it.
   In that time its messages did not arrive either. From the first followed target of the second source on it took 0.06 s in the one run in which that was visible. The bound now
   is 0.3 s from that moment (E5a), with the two sources sending different targets. The time from the existence of the second publisher is reported without a bound.
+- E7 fails with FastDDS over shared memory when a node is killed with -9: `publish()` in the other processes, the bridge included, then blocks for 0.33 to 0.35 s. Measured with a judge that uses
+  UDP only, because it was blocked as well at first and voided its own runs. The bound stays as it is, and the violations are reported.
+- "policy replaced" counts from the kill with the 1.0 s of E5. The first runs with CycloneDDS were judged with 0.3 s by mistake (2 of them "failed" by up to 13 ms) and were repeated.
+
+## Tests whose expectation was changed
+
+The first full run of the ROS suite on this branch had 5 failures of 168. Four were expectations of the old behaviour, one was a stall of the computer.
+
+| Test (each with both middlewares) | It expected | Why that was wrong here |
+|---|---|---|
+| `test_teleop_stops_player_and_robot` | from 1.3 s on only kp 20 with the target equal to the measured joint, 0.0 rad | That is the old hold, which follows the measured posture and does not carry the robot (S2 replaces it). Seen: kp 20 at the last target, then kp 30 on the way to the folded pose, never 25. The test now allows kp 20 and 30 and still forbids 25. |
+| `test_second_bridge_ends_in_hold` | two bridges started together both hold for good | By S5 the one that sees the other withdraws. The one that is left has never lost anything, sees a release and a press, and may drive: one writer, authorised. Seen: one bridge at kp 25, the other silent. The test now requires that only one of them sends (fewer than 60 frames a second); that never both drive is checked in `authority_runs.py`. |
+
+The fifth, `test_player_keeps_walking_through_a_step_back` with CycloneDDS, is not an expectation: the policy node logged "this node did not run for 0.31 s" on the loaded desktop and latched, as it has to. The harness
+now repeats a run in which a node reports a stall that no test caused, at most four times; a node that stalls by itself would do it every time and still fail.
+
+Changed with the rule itself, before that run: `test_control_returns_by_itself_after_a_stall_below_the_limit` pinned the behaviour that the owner has now ruled out and became
+`test_control_never_returns_by_itself_after_a_stall`. Everywhere else "hold" meant kp 20 at the measured 0.0 rad and now means kp 20 or 30, never 25. Tests with a bridge now start with a release and a press.

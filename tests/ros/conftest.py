@@ -191,7 +191,7 @@ def run(rmw, shim):
                     why = f"the host held up {stalled}"
                     continue
                 died = [n for n, p in processes.items() if p.poll() is not None]
-                assert set(died) <= signalled, f"died: {died}"
+                assert set(died) <= signalled, f"died: {died} {[logs[n] for n in died]}"
             finally:
                 observer.kill()
                 observer.wait()

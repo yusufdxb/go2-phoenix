@@ -25,6 +25,17 @@ FIRST, SECOND = 25.0, 26.0  # kp of the two bridges when they follow targets
 SECOND_HOLD = 21.0  # the first one holds at 20
 SECOND_TARGET = 0.15  # rad at the hip, of a second source; the first one sends 0.1
 TARGETS = "/joint_group_position_controller/command"
+UDP_ONLY = """<?xml version="1.0" encoding="UTF-8" ?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors><transport_descriptor>
+    <transport_id>udp</transport_id><type>UDPv4</type>
+  </transport_descriptor></transport_descriptors>
+  <participant profile_name="udp_only" is_default_profile="true"><rtps>
+    <userTransports><transport_id>udp</transport_id></userTransports>
+    <useBuiltinTransports>false</useBuiltinTransports>
+  </rtps></participant>
+</profiles>
+"""
 SCENARIOS = (
     "two sources", "two bridges", "second bridge", "bridge restarted", "deadman restarted",
     "policy replaced", "bridge frozen at the press", "bridge frozen at the first target",
@@ -32,7 +43,7 @@ SCENARIOS = (
 )  # fmt: skip
 #: The longest that targets of two sources may be followed: 0.2 s between two looks at the graph.
 MIXED_S = 0.3
-SLOW = ("two sources", "deadman restarted")  # a limit of 1.0 s instead of 0.3 s
+SLOW = ("two sources", "policy replaced", "deadman restarted")  # a limit of 1.0 s instead of 0.3 s
 
 
 def gated(module: str, args: list[str]) -> None:
@@ -124,6 +135,11 @@ class Run:
             )
         for child in self.children.values():
             child.stdout.readline()
+        # Only this process, and only FastDDS: without shared memory. There, a killed node can block
+        # publish() in the others for 0.3 s, and the judge has to see that instead of sharing it.
+        profile = self.tmp / "udp_only.xml"
+        profile.write_text(UDP_ONLY)
+        os.environ |= {"FASTRTPS_DEFAULT_PROFILES_FILE": str(profile), "ROS_LOCALHOST_ONLY": "0"}
         rclpy.init()
         self.rclpy, self.node = rclpy, rclpy.create_node("robot")
         qos = QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -270,7 +286,7 @@ class Run:
             limits.append((self.kill("deadman") + 1.0, (FIRST,), "a new deadman"))
             self.start("deadman 2")
         elif name == "policy replaced":
-            limits.append((self.kill("source") + 0.3, (FIRST,), "a dead policy node"))
+            limits.append((self.kill("source") + 1.0, (FIRST,), "a new policy node"))
             self.spin(rng.uniform(0.0, 0.3))
             self.start("source 2")
         elif name == "clock step at the loss":
@@ -356,7 +372,7 @@ class Run:
         # Targets of a second source that were followed, and for how long both were.
         mixed = [t for t, k, q in self.frames if k == FIRST and q[0] > 0.125]
         overlap = max(self.active()) - mixed[0] if mixed else None
-        if self.scenario == "two sources" and overlap and overlap > MIXED_S:
+        if overlap and overlap > MIXED_S:
             bad.append(f"followed two sources for {overlap:.2f} s")
         first_limit = min((s for s, _, _ in limits if s), default=None)
         if self.scenario == "two sources":  # no bound: until the middleware shows the second one

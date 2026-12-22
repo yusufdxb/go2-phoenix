@@ -1,7 +1,11 @@
 # Who commands the joints
 
-How the motor bridge decides whether the policy may drive, and what the motors get when it may not. Software only so far: nothing here
-has run on the robot. Code: `src/phoenix/sim2real/authority.py`, `lowcmd_bridge_node.py`. Rules, expected results and later changes:
+How the motor bridge decides whether the policy may drive, and what the motors get when it may not.
+
+> **The lowering after a loss of control is a proposal.** It is a new motion of the robot after a fault, tested in simulation only. **The owner of the robot decides on it before this
+> code runs on the robot in any form**, with the list of [what can go wrong](#what-can-go-wrong-with-the-lowering). Nothing here replaces or changes the independent stop on the robot's own remote.
+
+Software only so far: nothing here has run on the robot. Code: `src/phoenix/sim2real/authority.py`, `lowcmd_bridge_node.py`. Rules, expected results and later changes:
 [protocol](evidence/2026-12-22_command_ownership/PROTOCOL.md).
 
 ## For the operator
@@ -31,15 +35,15 @@ timeout), and new commands make it walk again without a press.
 
 ## What the robot does without a policy
 
-The old hold sent the *measured* posture as target in every tick. The position error is then always near zero and so is the torque: it damps, it
+The old hold, **which is what main does today**, sends the *measured* posture as target in every tick. The position error is then always near zero and so is the torque: it damps, it
 does not carry. Every option, as far as the code, Unitree's public example, recordings and a simulation go:
 
 | Sent | Known | Assumed | Needs the robot |
 |---|---|---|---|
-| Measured posture, every tick, kp 20 (old hold) | Simulated: the trunk sinks by 24 to 26 cm within a second, at up to 0.8 m/s | the same on the robot | never recorded with a standing robot; not worth a test |
+| Measured posture, every tick, kp 20 (old hold) | Simulated: the trunk sinks by 24 to 26 cm within a second, to the ground, at up to 0.8 m/s | the same on the robot | never recorded with a standing robot; not worth a test |
 | Posture at the loss, fixed, kp 20 | **Recorded on the robot, 27 times:** stands for 1 s at 2.5 degrees of tilt at most, while the joints give way by up to 0.28 to 0.31 rad until they carry it. Simulated: 0.31 to 0.39 rad, 4 to 5 cm | | |
 | **Last target, fixed, kp 20** (chosen for the first second) | Simulated: sinks by at most 2.7 cm. Before the loss the target was 0.15 to 0.31 rad ahead of the joints in the recordings: that lead carries the robot, and it stays | no jump, because the motors had this target already | first test standing |
-| The same for longer | Simulated, walking: 3 of 80 toppled over 5 s, after 2 s or more, when the loss came in mid-stride | | |
+| The same for longer | Simulated: 3 of 120 toppled within 5 s, after 2 s or more, all of them among the 40 that walked forward | | |
 | **Ramp to the folded pose, kp 30** (chosen after that) | **Recorded on the robot, 31 times** with a similar ramp: every one ended folded, at most 6.2 degrees of tilt. Simulated: none of 120 toppled | our ramp does as well: 2 s, fixed course, no feedback | first test standing |
 | Damping only, kp 0 kd 2 | Simulated: down within 0.5 to 0.9 s at up to 0.56 m/s | | not planned |
 | **Nothing** | Robot **lying**, bridge killed: motors limp, joints moved 0.005 rad or less. Seen once, in October 2026; the note survives, the recording does not | limp when standing too. Simulated: the trunk hits the ground after 0.2 s at 1.2 to 1.6 m/s | how soon after the last command; what the firmware does if it comes back |
@@ -53,11 +57,17 @@ The simulation (`scripts/sim_fault_response.py`, [results](evidence/2026-12-22_c
 the gait for each of three commands. It agrees with the robot in the one thing that was recorded in both, how far the joints give way under kp 20. That is weak support
 for the rest. [Recorded holds and sits](evidence/2026-12-22_command_ownership/recorded_holds.jsonl) come from `scripts/analyze_recorded_holds.py`; the raw logs are not public.
 
-**A limit of main that this showed:** the bridge clips every target to 0.175 rad around the measured posture. At kp 25 that is 4.4 N m per joint. In the
-simulation the walking policy cannot carry the robot with it: the trunk stands at 16 cm instead of 32. The October runs on the robot used a bridge without that clip.
-Nothing was changed here.
+### Open question: the clip of 0.175 rad
 
-## The choice, by situation
+The bridge clips every target to 0.175 rad around the measured posture, on main and here. At kp 25 that is 4.4 N m per joint. In the simulation the October walking policy **stands with the
+trunk at 16 cm with this clip and at 32 cm without it**. The October runs on the robot used a bridge without the clip; just before 27 recorded holds the targets were 0.15 to 0.31 rad ahead
+of the joints, so some of them would have been cut. So the bridge on main may not be able to carry a standing robot at all. That has been seen in the simulation only, and nothing was changed.
+
+To measure in January, with the robot in the gantry and its feet on the ground, before any walk: one fixed standing target through this bridge at kp 25, with the clip, and with the rope
+taken up by hand if the trunk sinks. Height of the trunk, |target - q| and torque per joint over 5 s. If the trunk stays within 2 cm of the height that the same target gives in the
+simulation without the clip, the simulation is wrong and the clip can stay. If it sinks, the clip has to be decided anew before a policy may walk with this bridge.
+
+## The choice, by situation (proposal)
 
 | Situation | Response | Why |
 |---|---|---|
@@ -68,11 +78,30 @@ Nothing was changed here.
 | Tilt over 60 degrees after a loss | measured posture, kp 5 kd 1 | a robot on its side must not fold its legs against the ground |
 | The bridge itself frozen or gone | **nothing can be sent** | the robot probably falls. Only its own remote is left |
 
-Weak points of this choice:
+### What can go wrong with the lowering
 
-- **An idle second writer keeps the robot standing on a fixed target**, for as long as it is visible. In mid-stride that can topple it (3 of 80 in the simulation).
+The ramp is a fixed course of 2 s at kp 30. **It feels nothing.** Up to 16 N m per joint in the simulation, against an obstacle up to the limit of the motors.
+
+| Situation | What happens | What helps |
+|---|---|---|
+| **A person, a hand or an object under the trunk or between the legs** | The robot comes down on it with 15 kg and presses on. The knees close to 2.65 rad: **a pinch point** | Nobody reaches under a robot whose bridge runs. The bridge has no stop for this; the robot's own remote has |
+| One leg off the ground, in mid-stride | Hold keeps the leg where it was. In the simulation no run of 120 with the ramp toppled, at up to 21.5 degrees of tilt; holding for longer did topple 3 of 120 | that is why the ramp comes after 1 s. Never tried on the robot |
+| Pushed, on a slope, on a step, a foot caught | not simulated. The ramp may tip the robot over | flat floor, clear area |
+| Tipped by more than 60 degrees | soft hold at kp 5, no folding | |
+| Tipped by less, leaning on something | the ramp folds the legs all the same | not covered |
+| On a stand or in the gantry | **the legs fold in the air**, 2 s after 1 s of standing still | keep hands off after a loss of control |
+| Low battery | the ramp needs up to 16 N m in the simulation; whether a weak battery cuts out during it is not known | battery above 20 % at the start of every session |
+| Motors hot after a long run | the folded pose is held at kp 20 without a limit in time. Lying, it needs little torque; not measured | stop the bridge when the robot is down |
+| Bridge killed, frozen, or its computer without power | no lowering: the robot most likely falls | only the gantry |
+| `/lowstate` gone | after 0.5 s the ramp runs without feedback, and a fall is not noticed | |
+
+Alternatives, if the owner decides against it: hold only (the robot stands until somebody takes it; topples in 3 of 120 simulated runs, in mid-stride), or the old behaviour (it sinks to the ground
+in about half a second). In the code the lowering is one method, `Response.command`.
+
+More weak points of the choice:
+
+- **An idle second writer keeps the robot standing on a fixed target**, for as long as it is visible. In mid-stride that can topple it (3 of 120 in the simulation).
 - After a freeze the bridge clips the last target to 0.175 rad around the present posture, so that a robot that has collapsed is not kicked up.
-- The ramp is a fixed course. It does not notice a person, a wall or a support under the robot. **A robot on a stand folds its legs in the air.**
 
 ## Why a press has to be read from the remote
 
