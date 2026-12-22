@@ -26,7 +26,8 @@ Safety:
 * ``/phoenix/policy_state`` (std_msgs/Int64MultiArray: run id, step) is published only on
   ticks on which the policy ran on fresh sensors.
 * If this process did not run for longer than ``safety.sensor_timeout_s``, it latches
-  ``node_frozen`` and sends nothing: queued sensor data and deadman messages are old.
+  ``node_frozen`` and sends nothing more: queued sensor data and deadman messages are old.
+  A target that was being sent when it froze still gets out; the bridge does not follow it.
 * Attitude abort (pitch/roll) and NaN-in-joint-state abort; same latch path
   as an external estop — node stops publishing policy actions and holds
   the default stand pose.

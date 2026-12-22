@@ -3,6 +3,9 @@
 SIGSTOP stands for anything that keeps a process from running: a stalled host, swapping, a
 debugger. While it lasts, messages wait in sockets and queues, and the clock goes on. Nobody
 can stop the motors in that time; this is about the moment after.
+
+One message is beyond any check inside the process: the one it was sending when it froze. It leaves
+when the process wakes. ``freeze_window.py`` measures that; ``after_waking`` allows exactly it.
 """
 
 from __future__ import annotations
@@ -44,6 +47,23 @@ def timeline(seen, name):
     return steps
 
 
+#: The old message is the first thing out. Measured: at most 4.3 ms after waking.
+OLD_MESSAGE_S = 0.010
+
+
+def after_waking(seen, name):
+    """What came out after the freeze, without the one message that was already being sent.
+
+    That may only be the very first one, within 10 ms, and equal to the last one before the
+    freeze. A second one, a later one or any other stays in the result and fails the test."""
+    woken = seen["woken"]
+    before = [v for t, v in seen[name] if t < woken]
+    after = [(t - woken, v) for t, v in seen[name] if t >= woken]
+    old = bool(after and before and after[0][1] == before[-1] and after[0][0] < OLD_MESSAGE_S)
+    print(f"{name}: {'one old message, then' if old else 'after waking'}", after[old:][:2], "...")
+    return [v for _, v in after[old:]]
+
+
 @pytest.mark.parametrize("others", OTHERS)
 def test_bridge_never_drives_again_after_a_freeze(run, policy, others) -> None:
     scenario = dict(OTHERS[others])
@@ -66,9 +86,10 @@ def test_bridge_never_drives_again_after_a_freeze(run, policy, others) -> None:
         **scenario,
     )
     assert {kp for t, (kp, _) in seen["lowcmd"] if t < AT} == {ACTIVE}
-    after = timeline(seen, "lowcmd")
+    timeline(seen, "lowcmd")
+    after = after_waking(seen, "lowcmd")
     assert after, "the bridge never came back"
-    assert {value for _, value, _ in after} == {HOLD}
+    assert {tuple(v) for v in after} == {HOLD}
 
 
 @pytest.mark.parametrize("remote", ["alive", "dead", "dying", "released"])
@@ -94,9 +115,10 @@ def test_deadman_says_stop_after_a_freeze(run, module, source, remote) -> None:
         **scenario,
     )
     assert not any(v for t, v in seen["estop"] if t < AT)
-    after = timeline(seen, "estop")
+    timeline(seen, "estop")
+    after = after_waking(seen, "estop")
     assert after, "the deadman never came back"
-    assert all(value for _, value, _ in after)
+    assert all(after)
 
 
 @pytest.mark.parametrize("sources", ["alive", "dead", "dying"])
@@ -119,7 +141,8 @@ def test_policy_sends_no_target_after_a_freeze(run, policy, sources) -> None:
         **scenario,
     )
     assert any(v == pytest.approx(0.1) for t, v in seen["target"] if t < AT)
-    assert timeline(seen, "target") == []
+    timeline(seen, "target")
+    assert after_waking(seen, "target") == []
 
 
 @pytest.mark.parametrize("robot", ["alive", "dead"])
@@ -136,7 +159,8 @@ def test_state_bridge_does_not_pass_on_old_states_as_new(run, robot) -> None:
         **({"stop": ["lowstate"]} if robot == "dead" else {}),
     )
     assert [t for t, _ in seen["joints"] if t < AT]
-    assert timeline(seen, "joints") == []
+    timeline(seen, "joints")
+    assert after_waking(seen, "joints") == []
 
 
 # ------------------------------------------------------- frozen at one exact moment
@@ -251,3 +275,60 @@ def test_bridge_that_alone_loses_the_robot_state_latches(run, policy) -> None:
     late = {tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5}
     assert late == {HOLD}
     assert [v for t, v in seen["target"] if t > DURATION - 0.5], "the policy was to go on"
+
+
+# ------------------------------------------------------------ the message on its way
+
+
+@pytest.mark.parametrize(("point", "old"), [("compute", 0), ("send", 1)])
+def test_a_bridge_frozen_around_its_last_check(run, policy, point, old) -> None:
+    """Before the check nothing old gets out. After it, exactly the one message being sent."""
+    seen = run(
+        _stack(policy, ["trap.py", point, "lowcmd_bridge_node"]),
+        outputs=["lowcmd", "target"],
+        at=AT,
+        offset=0.0,
+        duration=DURATION,
+        signals=[("bridge", SIGUSR1)],
+        resume_after=FROZEN_S,
+        **BRIDGE_ALONE,
+    )
+    after = [tuple(v) for t, v in seen["lowcmd"] if t >= seen["woken"]]
+    assert [kp for kp, _ in after].count(ACTIVE) == old
+    assert {tuple(v) for v in after_waking(seen, "lowcmd")} == {HOLD}
+
+
+@pytest.mark.parametrize(("point", "old"), [("compute", 0), ("send", 1)])
+def test_a_policy_node_frozen_around_its_last_check(run, policy, point, old) -> None:
+    seen = run(
+        {"policy": ["trap.py", point, "ros2_policy_node", *policy]},
+        inputs=["joints", "imu", "estop"],
+        outputs=["target"],
+        at=AT,
+        offset=0.0,
+        duration=DURATION,
+        signals=[("policy", SIGUSR1)],
+        resume_after=FROZEN_S,
+    )
+    assert len([t for t, _ in seen["target"] if t >= seen["woken"]]) == old
+    assert after_waking(seen, "target") == []
+
+
+def test_bridge_does_not_follow_the_old_target_of_a_policy_that_wakes(run, policy) -> None:
+    """The policy node froze while sending. The bridge ran all the time and is in hold."""
+    nodes = _stack(policy, ["lowcmd_bridge_node"])
+    nodes["policy"] = ["trap.py", "send", *nodes["policy"]]
+    seen = run(
+        nodes,
+        outputs=["lowcmd", "target"],
+        at=AT,
+        offset=0.0,
+        duration=DURATION,
+        signals=[("policy", SIGUSR1)],
+        resume_after=FROZEN_S,
+        **BRIDGE_ALONE,
+    )
+    assert [v for t, v in seen["target"] if t >= seen["woken"]] == [0.1]  # it does arrive
+    after = [tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5]
+    print("driven after the freeze for", sum(kp == ACTIVE for kp, _ in after) / 50, "s")
+    assert set(after) == {HOLD}

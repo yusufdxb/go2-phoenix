@@ -4,6 +4,10 @@
 queues, but the executor has not run yet.
 ``trap.py tick MODULE ARGS``: on SIGUSR1, the process is frozen inside ``NodeLiveness.tick``, right after the clock has
 been read once.
+``trap.py compute MODULE ARGS``: on SIGUSR1, while the bridge or the policy node prepares its next
+message, before the last check.
+``trap.py send MODULE ARGS``: on SIGUSR1, between that check and the call that sends the message. No
+check inside the process can close this window.
 """
 
 from __future__ import annotations
@@ -58,7 +62,42 @@ def inside_a_tick() -> None:
     liveness.time = SimpleNamespace(monotonic_ns=monotonic_ns)
 
 
+def on_signal(module: str, point: str) -> None:
+    state = {"armed": False}
+    signal.signal(signal.SIGUSR1, lambda *_: state.update(armed=True))
+
+    def freezing(call):
+        def wrapped(*args):
+            if state["armed"]:
+                state["armed"] = False
+                freeze()
+            return call(*args)
+
+        return wrapped
+
+    bridge = module == "lowcmd_bridge_node"
+    node = importlib.import_module(f"phoenix.sim2real.{module}")
+    if bridge and point == "compute":
+        node.compute_crc = freezing(node.compute_crc)
+        return
+    cls = node.LowCmdBridge if bridge else node._PhoenixPolicyNode
+    init = cls.__init__
+
+    def trapped_init(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        if point == "compute":
+            self._clip_to_limits = freezing(self._clip_to_limits)
+        else:
+            publisher = self._pub if bridge else self.cmd_pub
+            publisher.publish = freezing(publisher.publish)
+
+    cls.__init__ = trapped_init
+
+
 if __name__ == "__main__":
     where, name, *args = sys.argv[1:]
-    {"start": before_the_first_tick, "tick": inside_a_tick}[where]()
+    if where in ("compute", "send"):
+        on_signal(name, where)
+    else:
+        {"start": before_the_first_tick, "tick": inside_a_tick}[where]()
     sys.exit(importlib.import_module(f"phoenix.sim2real.{name}").main(args))

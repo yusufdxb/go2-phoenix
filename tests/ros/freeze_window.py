@@ -1,0 +1,253 @@
+"""Measures what leaves a node right after a freeze, and when that was decided.
+
+    freeze_window.py bridge|policy random N [ARGS]      SIGSTOP at a random phase, N times
+    freeze_window.py bridge|policy aimed N [ARGS]       SIGSTOP when the next message is due
+    freeze_window.py bridge|policy POINT N [ARGS]       the node freezes itself at POINT
+
+POINT: ``before_check`` (just before the last check of a control message), ``after_check``
+(between that check and ``publish()``), ``after_publish`` (when ``publish()`` has returned).
+Needs ROS 2 and one RMW in ``RMW_IMPLEMENTATION``. Prints one JSON object. The node is the shipped
+one; it only writes down its times, and after each freeze its latch is cleared so that one
+process gives many samples. ``ARGS`` go to the node.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import signal
+import subprocess
+import sys
+import time
+
+FROZEN_S = 0.35
+MODULES = {"bridge": "lowcmd_bridge_node", "policy": "ros2_policy_node"}
+
+
+def node(which: str, point: str, args: list[str]) -> None:
+    """The node under test. One line per control message: check, publish entry, publish return."""
+    import importlib
+
+    from phoenix.sim2real.liveness import NodeLiveness
+
+    module = importlib.import_module(f"phoenix.sim2real.{MODULES[which]}")
+    cls = module.LowCmdBridge if which == "bridge" else module._PhoenixPolicyNode
+    state = {"armed": False, "checked": 0, "node": None}
+
+    def freeze_at(here):
+        if state["armed"] and point == here:
+            state["armed"] = False
+            os.kill(os.getpid(), signal.SIGSTOP)
+
+    running = NodeLiveness.running
+
+    def noted_running(self):
+        # The check right before publishing is the one that is not in a callback or a tick.
+        caller = sys._getframe(2).f_code.co_name  # _still_running <- caller
+        last = caller in ("_publish", "_control_step") and state["in_tick"]
+        if last:
+            freeze_at("before_check")
+        ok = running(self)
+        if ok:
+            state["checked"] = time.monotonic_ns()
+        return ok
+
+    init = cls.__init__
+
+    def noted_init(self, *a, **k):
+        init(self, *a, **k)
+        state["node"] = self
+        name = "_pub" if which == "bridge" else "cmd_pub"
+        publisher = getattr(self, name)
+        send = publisher.publish
+
+        def publish(msg):
+            checked = state["checked"]
+            freeze_at("after_check")
+            entered = time.monotonic_ns()
+            send(msg)
+            left = time.monotonic_ns()
+            freeze_at("after_publish")
+            active = msg.motor_cmd[0].kp == 25.0 if which == "bridge" else True
+            print(json.dumps([checked, entered, left, active]), flush=True)
+
+        publisher.publish = publish
+
+    tick_name = "_tick" if which == "bridge" else "_control_step"
+    tick = getattr(cls, tick_name)
+    state["in_tick"] = False
+
+    def noted_tick(self):
+        # The first check of a tick comes before NodeLiveness.tick(), the last one after it.
+        state["in_tick"] = False
+        tick(self)
+
+    live_tick = NodeLiveness.tick
+
+    def noted_live_tick(self):
+        result = live_tick(self)
+        state["in_tick"] = True
+        return result
+
+    def reset(*_):
+        me, now = state["node"], time.monotonic_ns()
+        me._liveness.away_s, me._liveness._ticks = None, (now, now)
+        if which == "bridge":
+            me._estop_latched = False
+            me._last_estop_ns = me._last_state_ns = now
+        else:
+            me._estopped = False
+            me._latest_estop_ns = me._latest_imu_ns = me._latest_joint_state_ns = now
+
+    signal.signal(signal.SIGUSR1, lambda *_: state.update(armed=True))
+    signal.signal(signal.SIGUSR2, reset)
+    NodeLiveness.running, NodeLiveness.tick = noted_running, noted_live_tick
+    cls.__init__ = noted_init
+    setattr(cls, tick_name, noted_tick)
+    sys.exit(module.main(args))
+
+
+def stopped(pid: int) -> bool:
+    with open(f"/proc/{pid}/stat") as f:
+        return f.read().rsplit(")", 1)[1].split()[0] == "T"
+
+
+def measure(which: str, point: str, count: int, args: list[str]) -> dict:
+    import rclpy
+    from observer import INPUTS
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+    if which == "bridge":
+        from unitree_go.msg import LowCmd as Out
+
+        topic, inputs = "/lowcmd_dry", ("lowstate", "target", "estop")
+        read = lambda m: (m.motor_cmd[0].kp, round(m.motor_cmd[0].q, 4))  # noqa: E731
+        driving = lambda v: v[0] == 25.0  # noqa: E731
+    else:
+        from std_msgs.msg import Float64MultiArray as Out
+
+        topic, inputs = "/joint_group_position_controller/command", ("joints", "imu", "estop")
+        read = lambda m: (0.0, round(m.data[0], 4))  # noqa: E731
+        driving = lambda v: True  # noqa: E731
+
+    rclpy.init()
+    me = rclpy.create_node("freeze_window")
+    qos = QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT)
+    feeds = [
+        [me.create_publisher(INPUTS[n][1], INPUTS[n][0], qos), INPUTS[n][3](), 1 / INPUTS[n][2], 0]
+        for n in inputs
+    ]
+    seen: list = []
+    me.create_subscription(Out, topic, lambda m: seen.append((time.monotonic_ns(), read(m))), qos)
+    log = open(f"/tmp/freeze_window_{os.getpid()}.jsonl", "w+")
+    child = subprocess.Popen(
+        [sys.executable, __file__, "node", which, point, *args], stdout=log, stderr=sys.stderr
+    )
+
+    def spin(seconds, until=lambda: False):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not until():
+            for feed in feeds:
+                # The bridge must not see the robot before the deadman.
+                if feed[0].topic_name == "/lowstate" and time.monotonic() < born + 3:
+                    continue
+                if time.monotonic() >= feed[3]:
+                    feed[0].publish(feed[1])
+                    feed[3] = time.monotonic() + feed[2]
+            rclpy.spin_once(me, timeout_sec=0.0005)
+
+    born, freezes, void = time.monotonic(), [], 0
+    rng = random.Random(0)
+    spin(30.0, lambda: sum(driving(v) for _, v in seen[-20:]) >= 20)
+    try:
+        while len(freezes) < count and void < count:
+            seen.clear()
+            spin(0.15)
+            if len(seen) < 5 or not all(driving(v) for _, v in seen[-3:]):
+                void += 1  # a stall of the host had latched it
+                child.send_signal(signal.SIGUSR2)
+                continue
+            if point in ("random", "aimed"):
+                if point == "random":
+                    spin(rng.uniform(0, 0.02))
+                else:  # one period after the last message, when the next one is being sent
+                    have = len(seen)
+                    spin(0.1, lambda have=have: len(seen) > have)
+                    due = seen[-1][0] + 20_000_000 + rng.uniform(-400_000, 200_000)
+                    while time.monotonic_ns() < due:
+                        pass
+                child.send_signal(signal.SIGSTOP)
+            else:
+                child.send_signal(signal.SIGUSR1)
+            spin(0.1, lambda: stopped(child.pid))
+            froze = time.monotonic_ns()
+            spin(FROZEN_S)
+            before = len(seen)
+            woke = time.monotonic_ns()
+            child.send_signal(signal.SIGCONT)
+            spin(0.12)
+            freezes.append((froze, woke, seen[before - 1], seen[before:]))
+            child.send_signal(signal.SIGUSR2)
+    finally:
+        child.kill()
+        child.wait()
+        log.seek(0)
+        times = [json.loads(x) for x in log.read().splitlines() if x.startswith("[")]
+        log.close()
+        os.unlink(log.name)
+
+    stale, lags, where, late_decisions, most, changed = 0, [], {}, 0, 0, 0
+    for froze, woke, last, after in freezes:
+        drove = [(t, v) for t, v in after if driving(v)]
+        most = max(most, len(drove))
+        # A decision after waking that still drives would be a hole in the check itself.
+        late_decisions += sum(1 for c, _, _, active in times if active and woke < c < woke + 1e8)
+        if not drove:
+            continue
+        stale += 1
+        lags.append((drove[0][0] - woke) / 1e6)
+        changed += drove[0][1] != last[1]
+        source = [t for t in times if t[3] and t[0] < froze + 5e6 and t[2] > froze - 1e6]
+        kind = "no message was in progress"
+        if source:
+            checked, entered, left, _ = source[-1]
+            kind = (
+                "frozen between check and publish()"
+                if entered > woke
+                else (
+                    "frozen inside publish()"
+                    if left > woke
+                    else "frozen after publish() had returned"
+                )
+            )
+        where[kind] = where.get(kind, 0) + 1
+    spans = [(t[1] - t[0]) / 1e6 for t in times if t[1] - t[0] < 1e8]
+    sends = [(t[2] - t[1]) / 1e6 for t in times if t[2] - t[1] < 1e8]
+    return {
+        "node": which,
+        "point": point,
+        "rmw": os.environ.get("RMW_IMPLEMENTATION"),
+        "freezes": len(freezes),
+        "void": void,
+        "freezes_with_an_old_command": stale,
+        "most_per_freeze": most,
+        "decided_after_waking": late_decisions,
+        "differs_from_the_last_command": changed,
+        "where": where,
+        "ms_after_waking_max": round(max(lags), 2) if lags else None,
+        "check_to_publish_ms_median_max": _spread(spans),
+        "publish_ms_median_max": _spread(sends),
+    }
+
+
+def _spread(values: list[float]) -> list[float]:
+    values = sorted(values)
+    return [round(values[len(values) // 2], 4), round(values[-1], 3)] if values else []
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "node":
+        node(sys.argv[2], sys.argv[3], sys.argv[4:])
+    else:
+        print(json.dumps(measure(sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:])))

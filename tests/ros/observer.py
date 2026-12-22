@@ -254,13 +254,16 @@ def main(
         for f in feeds:
             if f.name in during.get("release", ()):
                 f.msg = RELEASED[f.name]()
+    woken = None
     if resume_after is not None:
         spin_until(start + at + resume_after)
+        woken = time.monotonic() - start
         for pid in [*(pid for pid, _ in signals), *(pids[name] for name in resume)]:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGCONT)
     spin_until(start + duration)
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
+    relative["woken"] = woken
     print(json.dumps({"stalls": stalls, "seen": relative}))
 
 

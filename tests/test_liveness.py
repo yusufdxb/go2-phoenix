@@ -254,6 +254,21 @@ def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:
     assert not bridge._estop_latched and bridge._last_cmd_time_ns <= ticked
 
 
+def test_one_target_after_a_gap_is_not_followed(stack) -> None:
+    fabric, bridge = stack.fabric, stack.bridge
+    fabric.dead.add("phoenix_policy_node")
+    fabric.run_for(1.0)
+    start = len(stack.lowcmd)
+    bridge._on_cmd(_target(stack))
+    fabric.run_for(0.5)
+    assert not bridge._estop_latched
+    assert max(d for _, d in stack.lowcmd[start:]) < 0.02
+    start = len(stack.lowcmd)
+    fabric.every(50, lambda: bridge._on_cmd(_target(stack)), "source")
+    fabric.run_for(0.1)
+    assert max(d for _, d in stack.lowcmd[start:]) > 0.05  # a flow of them is
+
+
 def test_bridge_uses_the_shorter_of_its_two_timeouts(stack) -> None:
     module = stack.modules["lowcmd_bridge_node"]
     argv = ["--config", str(stack.config_path), "--watchdog-s", "0.4", "--estop-timeout-s", "0.15"]

@@ -28,7 +28,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
   ``watchdog_s`` seconds (default 0.2 s = 2×5 control periods at 50 Hz),
   the bridge holds the last measured joint positions with softer gains
   (``hold_kp``, ``hold_kd``) so the robot doesn't collapse when the policy
-  stops or is estopped.
+  stops or is estopped. After such a gap it follows from the second target on: a policy
+  node that was frozen while sending gets one old target out when it wakes.
 * **Respects /phoenix/estop.** If the estop publisher goes True, the bridge
   immediately switches to hold-current regardless of policy output. The
   policy node itself also enforces this, but the bridge double-checks
@@ -44,7 +45,9 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and the
   motors are left with its last command. Only the robot's own remote is left then. When it
   runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
-  targets and deadman alike, says nothing about now.
+  targets and deadman alike, says nothing about now. If it froze while sending, that one
+  command still gets out first: decided before the freeze, at ``kp``, clipped around the
+  posture of that time. Hold followed within 5 ms when measured.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -136,6 +139,7 @@ class LowCmdBridge(Node):
 
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
+        self._targets_flow = False  # more than one since the last gap
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
         self._estop_latched: bool = False
@@ -215,6 +219,9 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(arr)):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
+        # A policy node that was frozen while sending gets that one old target out when it wakes,
+        # and nothing after it. So one target after a gap is not followed yet.
+        self._targets_flow = not self._targets_had_stopped()
         self._last_cmd_phoenix = arr
         self._last_cmd_time_ns = self._liveness.arrival_ns()
 
@@ -285,7 +292,7 @@ class LowCmdBridge(Node):
             self.get_logger().error("bridge latching to hold: stale /lowstate")
             self._estop_latched = True
 
-        use_hold = self._estop_latched or self._is_command_stale(now_ns)
+        use_hold = self._estop_latched or self._is_command_stale(now_ns) or not self._targets_flow
         if use_hold or self._last_cmd_phoenix is None:
             target_unitree = self._last_measured_unitree.copy()
             kp, kd = self._cfg.hold_kp, self._cfg.hold_kd
@@ -327,6 +334,9 @@ class LowCmdBridge(Node):
                     f"bridge latching to hold: second or replaced publisher on {topic}"
                 )
                 self._estop_latched = True
+
+    def _targets_had_stopped(self) -> bool:
+        return self._is_command_stale(time.monotonic_ns())
 
     def _is_command_stale(self, now_ns: int) -> bool:
         return sensor_is_stale(

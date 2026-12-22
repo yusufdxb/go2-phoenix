@@ -11,6 +11,11 @@ was away for longer than its shortest timeout, that is final. A message counts a
 can be, by the ticks, not by the time of its callback. And a node that has just started, or
 started slowly, takes no message until it has ticked without a gap for ``SETTLE_S``: what
 waited for it says nothing about now.
+
+One message stays out of reach: the one that is already being sent when the process freezes. No
+check inside the process can call it back, and it leaves when the process wakes. At most one per
+freeze, decided before it. Whoever receives messages has to live with that: the motor bridge
+follows targets after a gap only from the second one on.
 """
 
 from __future__ import annotations
