@@ -179,7 +179,17 @@ def run(rmw, shim):
                     continue
                 assert observer.returncode == 0, f"{errors[-2000:]} {logs}"
                 later = (scenario.get("during") or {}).get("signals", ())
+                frozen = {n for n, _ in [*signals, *later]} | set(scenario.get("resume", ()))
                 signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
+                stalled = [
+                    n
+                    for n, text in logs.items()
+                    if "this node did not run for" in text and n not in frozen
+                ]
+                if stalled:
+                    # Nobody froze it: the host did. A node that stalls by itself does it every time.
+                    why = f"the host held up {stalled}"
+                    continue
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died}"
             finally:

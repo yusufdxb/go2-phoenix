@@ -150,7 +150,8 @@ def test_replaced_policy_and_deadman_are_not_followed(stack) -> None:
     assert let_go(commands(seen, AT + 1.3))
 
 
-def test_second_bridge_ends_in_hold(run, policy) -> None:
+def test_of_two_bridges_one_withdraws(run, policy) -> None:
+    """Started together. Many more orders: authority_runs.py."""
     bridge = ["lowcmd_bridge_node", "--config", policy[1]]
     seen = run(
         {"bridge": bridge, "second": bridge},
@@ -161,7 +162,7 @@ def test_second_bridge_ends_in_hold(run, policy) -> None:
         offset=NO_STEP,
         duration=DURATION,
     )
-    assert let_go(commands(seen, AT))
+    assert len(seen["lowcmd"]) / DURATION < 60  # one of them sends 50 a second
 
 
 # ------------------------------------------------------------- start order

@@ -5,6 +5,9 @@
 # The policy node refuses to start unless a publisher on /phoenix/estop is
 # already live; this script satisfies that requirement.
 #
+# Not a deadman: the motor bridge wants to see a button released and pressed
+# (docs/command_ownership.md) and only holds with this publisher.
+#
 # Flip to true on abort: Ctrl-C this script (it stops publishing False), or
 # publish true from a second terminal with:
 #     ros2 topic pub --once /phoenix/estop std_msgs/msg/Bool "{data: true}"
