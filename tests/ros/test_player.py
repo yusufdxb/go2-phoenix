@@ -86,5 +86,6 @@ def test_a_killed_player_stops_the_walk(play, tmp_path, number) -> None:
 def test_a_frozen_player_does_not_walk_on(play, tmp_path) -> None:
     seen = play(signals=[("player", SIGSTOP)], resume_after=1.0)
     assert not any(speeds(seen, AT + 0.95))
-    lines = (tmp_path / "record.jsonl").read_text().splitlines()
-    assert json.loads(lines[-1])["phase"] == "abort"
+    rows = [json.loads(x) for x in (tmp_path / "record.jsonl").read_text().splitlines()]
+    assert [r["phase"] for r in rows if r["record"] == "command"][-1] == "abort"
+    assert rows[-1].get("outcome") == "runner_stalled"
