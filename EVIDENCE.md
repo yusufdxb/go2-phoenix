@@ -47,9 +47,9 @@ Claims with a reproducible artifact in this repo or a captured log.
   The walker-to-MARK switch still carries a joint-acceleration spike. Code and MARK
   training are on development branches. Evidence:
   [`docs/evidence/2026-11-05_mark_hardware/`](docs/evidence/2026-11-05_mark_hardware/README.md).
-- **517 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
+- **521 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
   (re-measured 2026-12-22 with the CI command in a clean Python 3.10
-  venv with `.[dev,real]`, no torch: 517 passed, 6 skipped, 150 deselected). Coverage
+  venv with `.[dev,real]`, no torch: 521 passed, 6 skipped, 164 deselected). Coverage
   listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
   (commit `f235171`).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff

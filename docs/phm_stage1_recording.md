@@ -142,7 +142,8 @@ the policy node, and the bridge's clip and hold. New:
 
 **Nothing here catches a frozen bridge.** The motors then keep its last command, whatever the player, the policy node and the deadman do.
 Only the robot's own remote is left, which is one more reason to hold it throughout. If the bridge runs again after more than 0.2 s, it latches
-hold; a pause of 0.165 s can be enough.
+hold; a pause of 0.165 s can be enough. One command from before the freeze can still get out first
+([details](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)).
 
 If the player is killed with SIGKILL, the policy is fed zero after 0.5 s; a new policy run would then not require a release first.
 

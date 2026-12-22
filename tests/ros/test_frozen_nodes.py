@@ -48,7 +48,7 @@ def timeline(seen, name):
 
 
 #: The old message is the first thing out, but the process has to be scheduled first. Measured: up to
-#: 5.4 ms after waking (freeze_window.py), and up to 3.2 ms elsewhere. Half a tick leaves room for a
+#: 5.6 ms after waking (freeze_window.py), and up to 3.2 ms elsewhere. Half a tick leaves room for a
 #: slower computer and still ends before the next regular message.
 OLD_MESSAGE_S = 0.010
 

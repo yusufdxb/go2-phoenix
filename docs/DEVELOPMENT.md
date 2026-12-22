@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-517 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 150 are marked `sim`/`ros` and deselected
+521 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 164 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-517 passed, 6 skipped, 150 deselected; the sixth skip needs
+521 passed, 6 skipped, 164 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -93,9 +93,28 @@ does not trust anything that queued up meanwhile. The bridge and the policy node
 falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, the motors keep their last command:
 nothing in this repository catches that.
 
+**One old message can still get out when a frozen node wakes**: the one it was sending when it froze. No check inside the process can call it
+back. At most one per freeze, decided before it, and out within a few milliseconds (at most 5.6 ms when measured). At a random
+moment it happened in 3 of 2000 freezes under FastDDS and 4 of 2000 under CycloneDDS
+([data](evidence/2026-12-22_freeze_window/README.md), `tests/ros/freeze_window.py`). For the robot that means:
+
+- **From the bridge:** one command at kp 25 that may be as old as the freeze, then hold at kp 20. Its targets are within 0.175 rad of the
+  posture measured *before* the freeze, not of the present one. The motors had the last command of the same stream all along, so
+  it prolongs that by a few milliseconds.
+- **From the policy node:** one target, which the bridge does not follow. After a gap it follows from the second target on; before
+  that, one old target drove the motors for 0.16 to 0.18 s.
+- **From a deadman node:** one old "held", then "stop". It can only matter if the bridge has not latched yet, after a freeze of 0.5 to 0.8 s.
+- **From the state bridge or the player:** one old state, or one old velocity command followed by zero.
+
 The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of 0.165 s can already latch it
 with every source alive, on the age of `/lowstate`, and from 0.18 s it always does (simulated, over the phases of the timers). In the review a
 0.19 s freeze did.
+
+**After a shorter stall control returns to the policy by itself.** Hold for old targets is not latched: if the policy node or the bridge pauses for
+less than its limit, the bridge holds at kp 20 and then follows the targets again at kp 25, from the second one on. There is no stand-up
+and no ramp, only the clip of 0.175 rad per command around the measured posture, and nobody has to agree. In simulation a 0.16 s pause of either node in
+all 10 timer phases led to hold and back (`test_control_returns_by_itself_after_a_stall_below_the_limit`). So a stall during a walk can
+mean a short hold in the middle of a step.
 
 A node that cannot settle, because it keeps pausing for longer than its limit, uses no message at all. It logs the reason 3 s after its
 first tick and every 3 s after that.
@@ -122,7 +141,7 @@ policy wants, without a deadman. The robot's own remote is the only stop that do
 
 ### After a latch
 
-The bridge latches for good on a stop, a lost deadman, a second or replaced publisher, or after it was frozen itself. **The latch does not stop the policy,
+The bridge latches for good on a stop, a lost deadman, a second or replaced publisher, or after it was frozen itself (one old command may precede the hold). **The latch does not stop the policy,
 and a restarted bridge follows a running policy at once, from whatever posture the robot is in.** So:
 
 1. Zero command. Robot supported or lying. One person holds the robot's own remote.

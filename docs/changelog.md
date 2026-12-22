@@ -2,6 +2,19 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-22: one old message after a freeze
+
+The entries below say that a node that wakes from a freeze latches, says stop or falls silent. **Not quite: the message it was sending when it froze still
+gets out first.** At most one per freeze, decided before it; no check inside the process can prevent it. CI found it.
+
+- **A real hole, closed:** a policy node frozen at the start of a step woke, found its sensors stale, aborted and sent the default pose, a target
+  decided after waking (7 of 800 freezes aimed at its publishing). The default pose now passes the same check as every other target.
+- The bridge follows targets after a gap only from the second one on. One old target from a waking policy node had driven the motors at kp
+  25 for 0.16 to 0.18 s.
+- The freeze tests allow exactly that one message and nothing else, and freeze both nodes on either side of their last check.
+- Documented: after a stall below the limit the bridge returns control to the policy by itself, without a stand-up.
+- [What it means for the robot](DEVELOPMENT.md#safety-semantics-on-the-deploy-path), measured with `tests/ros/freeze_window.py`.
+
 ## 2026-12-22: start of the bridge documented, one log line
 
 - A node that cannot settle, because the computer keeps stalling it, says so in its log. Before, it ignored every message in silence.
