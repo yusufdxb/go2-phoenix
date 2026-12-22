@@ -1,0 +1,162 @@
+{
+  "label": "calculated; no sequence here was run on the robot",
+  "margins_m": {
+    "half_body": 0.38,
+    "per_turn": 0.2,
+    "clear": 0.5
+  },
+  "phm_events": {
+    "near_a_command_change": {
+      "events": 4,
+      "seconds": 12.86
+    },
+    "elsewhere": {
+      "events": 1,
+      "seconds": 77.74
+    }
+  },
+  "candidates": {
+    "phm_stage1_v1": {
+      "note": "the committed sequence",
+      "seconds": 60.0,
+      "recordings_per_day": 20,
+      "floor_m": [
+        6.91,
+        5.53
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        5.31,
+        3.93
+      ],
+      "commanded_walk_m": 4.0,
+      "walking_s": 18.0,
+      "turning_s": 14.0,
+      "starts_and_stops": 16,
+      "starts_and_stops_per_day": 320,
+      "walking_s_per_day": 360,
+      "s_near_a_command_change": 24.0,
+      "s_near_a_command_change_per_day": 480,
+      "relative_false_alarms_per_day": 1.0
+    },
+    "slow": {
+      "note": "all walks at 0.2 m/s",
+      "seconds": 60.0,
+      "recordings_per_day": 20,
+      "floor_m": [
+        6.27,
+        5.15
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        4.67,
+        3.55
+      ],
+      "commanded_walk_m": 3.2,
+      "walking_s": 17.6,
+      "turning_s": 14.0,
+      "starts_and_stops": 16,
+      "starts_and_stops_per_day": 320,
+      "walking_s_per_day": 352,
+      "s_near_a_command_change": 23.2,
+      "s_near_a_command_change_per_day": 464,
+      "relative_false_alarms_per_day": 0.97
+    },
+    "short_legs": {
+      "note": "2 s walks, five of each",
+      "seconds": 60.0,
+      "recordings_per_day": 20,
+      "floor_m": [
+        6.52,
+        5.53
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        4.52,
+        3.53
+      ],
+      "commanded_walk_m": 3.0,
+      "walking_s": 13.0,
+      "turning_s": 17.5,
+      "starts_and_stops": 20,
+      "starts_and_stops_per_day": 400,
+      "walking_s_per_day": 260,
+      "s_near_a_command_change": 31.0,
+      "s_near_a_command_change_per_day": 620,
+      "relative_false_alarms_per_day": 1.26
+    },
+    "turn_heavy": {
+      "note": "two walks, six turns in place",
+      "seconds": 60.0,
+      "recordings_per_day": 20,
+      "floor_m": [
+        5.81,
+        5.57
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        3.41,
+        3.17
+      ],
+      "commanded_walk_m": 2.0,
+      "walking_s": 9.0,
+      "turning_s": 21.0,
+      "starts_and_stops": 16,
+      "starts_and_stops_per_day": 320,
+      "walking_s_per_day": 180,
+      "s_near_a_command_change": 24.0,
+      "s_near_a_command_change_per_day": 480,
+      "relative_false_alarms_per_day": 1.0
+    },
+    "fewer_turns": {
+      "note": "three walks, two turns, long stands",
+      "seconds": 60.0,
+      "recordings_per_day": 20,
+      "floor_m": [
+        4.93,
+        3.82
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        4.13,
+        3.02
+      ],
+      "commanded_walk_m": 2.8,
+      "walking_s": 13.4,
+      "turning_s": 7.0,
+      "starts_and_stops": 10,
+      "starts_and_stops_per_day": 200,
+      "walking_s_per_day": 268,
+      "s_near_a_command_change": 14.8,
+      "s_near_a_command_change_per_day": 296,
+      "relative_false_alarms_per_day": 0.65
+    },
+    "forty_seconds": {
+      "note": "40 s recordings, 30 per day instead of 20",
+      "seconds": 40.0,
+      "recordings_per_day": 30,
+      "floor_m": [
+        4.26,
+        3.29
+      ],
+      "floor_m_if_turns_do_not_shift": [
+        3.46,
+        2.49
+      ],
+      "commanded_walk_m": 2.0,
+      "walking_s": 9.0,
+      "turning_s": 7.0,
+      "starts_and_stops": 8,
+      "starts_and_stops_per_day": 240,
+      "walking_s_per_day": 270,
+      "s_near_a_command_change": 12.0,
+      "s_near_a_command_change_per_day": 360,
+      "relative_false_alarms_per_day": 0.77
+    }
+  },
+  "half_turn_for_out_and_back": {
+    "measured": {
+      "turns": 10,
+      "seconds": 59.0
+    },
+    "exact": {
+      "turns": 3,
+      "seconds": 17.7
+    }
+  }
+}

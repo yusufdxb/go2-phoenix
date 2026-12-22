@@ -1,0 +1,29 @@
+# name: phm_stage1_small_draft
+# status: DRAFT, not adopted, not registered, cannot be played
+# format: phoenix-command-sequence/1
+# units: t_s in s, vx and vy in m/s, wz in rad/s, body frame, wz counter-clockwise positive
+# interpolation: linear between rows; mode holds from its row to the next
+# policy_onnx_sha256: 6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32
+t_s,vx,vy,wz,mode
+0.0,0.0,0.0,0.0,stand
+5.0,0.0,0.0,0.0,start
+5.6,0.3,0.0,0.0,walk
+9.0,0.3,0.0,0.0,stop
+9.6,0.0,0.0,0.0,stand
+12.6,0.0,0.0,0.0,start
+13.1,0.0,0.0,0.5,turn
+15.6,0.0,0.0,0.5,stop
+16.1,0.0,0.0,0.0,stand
+19.1,0.0,0.0,0.0,start
+19.5,0.2,0.0,0.0,walk
+23.1,0.2,0.0,0.0,stop
+23.5,0.0,0.0,0.0,stand
+26.5,0.0,0.0,0.0,start
+27.0,0.0,0.0,0.5,turn
+29.5,0.0,0.0,0.5,stop
+30.0,0.0,0.0,0.0,stand
+33.0,0.0,0.0,0.0,start
+33.4,0.2,0.0,0.0,walk
+37.0,0.2,0.0,0.0,stop
+37.4,0.0,0.0,0.0,stand
+60.0,0.0,0.0,0.0,stand

@@ -50,10 +50,11 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-252 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 92 are marked `sim`/`ros` and deselected
+476 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 102 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-21 with the CI command in a clean Python 3.10 venv:
-252 passed, 5 skipped, 92 deselected). They cover the config loader, observation builder, failure detector, trajectory logger,
+476 passed, 6 skipped, 102 deselected; the sixth skip needs
+an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
 the projected-gravity helper, the `verify_deploy` parity gate, the ONNX-export
@@ -75,6 +76,19 @@ battery) neither hides a dead node nor stops a healthy one. `tests/ros` starts t
 wall clock by 30 s both ways, and kills, freezes and duplicates them. It shows what the software commands, with the bridge in dry
 mode; it is not evidence about the robot. A frozen bridge still leaves the motors with their last command: nothing in
 this repository catches that.
+
+### After a latch
+
+The bridge latches for good on a stop, a lost deadman, or a second or replaced publisher. **The latch does not stop the policy,
+and a restarted bridge follows a running policy at once, from whatever posture the robot is in.** So:
+
+1. Zero command. Robot supported or lying. One person holds the robot's own remote.
+2. Stop the policy node first, and anything that publishes `/cmd_vel`.
+3. Stop the bridge. The motors are then left with its last command.
+4. Start again in this order: deadman node, button held; state bridge; motor bridge; policy node.
+
+A restarted policy or deadman node needs a restarted bridge every time, however long the pause: the bridge
+recognises publishers by identity. A killed node also stays in the ROS graph for up to about 20 s.
 
 The real-robot side fails closed by default. `ros2_policy_node` and
 `lowcmd_bridge_node` both treat a stale `/phoenix/estop` heartbeat as an

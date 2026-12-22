@@ -24,11 +24,16 @@ Safety posture (this is a hardware-actuation node — read carefully):
   immediately switches to hold-current regardless of policy output. The
   policy node itself also enforces this, but the bridge double-checks
   because the policy may have already crashed.
-* **One writer per topic.** A second publisher of the joint targets, of the estop
-  heartbeat or of the output topic latches hold: targets of two controllers must not
-  mix, and a leftover ``False`` heartbeat must not stand in for a dead deadman. A
-  killed node stays in the ROS graph for up to about 20 s, so restart the bridge after
-  restarting one of these. The latch cannot silence another ``/lowcmd`` writer.
+* **One writer per topic, and always the same one.** A second or a replaced publisher of
+  the joint targets, of the estop heartbeat or of the output topic latches hold: targets
+  of two controllers must not mix, and another ``False`` heartbeat must not stand in for a
+  dead deadman. So a restarted policy or deadman node always needs a restarted bridge. The
+  graph is read every 0.2 s, and the latch cannot silence another ``/lowcmd`` writer.
+* **A latch does not stop the policy.** A restarted bridge follows a policy that is still
+  running at once, from whatever posture the robot is in. Before a restart: zero command,
+  robot supported, policy node stopped. See ``docs/DEVELOPMENT.md``, "After a latch".
+* **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and the
+  motors are left with its last command. Only the robot's own remote is left then.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -127,7 +132,10 @@ class LowCmdBridge(Node):
         self._last_estop_value: bool | None = None
         self._last_estop_ns: int | None = None
         out_topic = cfg.live_topic if cfg.live else cfg.dry_topic
-        self._single_writer_topics = (cfg.cmd_topic, cfg.estop_topic, out_topic)
+        #: Every publisher ever seen per topic, by GID: a replaced one counts as a second.
+        self._writers: dict[str, set] = {
+            topic: set() for topic in (cfg.cmd_topic, cfg.estop_topic, out_topic)
+        }
         self._contention_every = max(1, round(cfg.rate_hz * CONTENTION_CHECK_S))
         self._ticks = 0
 
@@ -246,10 +254,15 @@ class LowCmdBridge(Node):
     def _check_single_writers(self) -> None:
         if self._estop_latched:
             return
-        for topic in self._single_writer_topics:
-            count = self.count_publishers(topic)
-            if count > 1:
-                self.get_logger().error(f"bridge latching to hold: {count} publishers on {topic}")
+        for topic in self._writers:
+            writers = self._writers[topic]
+            writers.update(
+                tuple(info.endpoint_gid) for info in self.get_publishers_info_by_topic(topic)
+            )
+            if len(writers) > 1:
+                self.get_logger().error(
+                    f"bridge latching to hold: second or replaced publisher on {topic}"
+                )
                 self._estop_latched = True
 
     def _is_command_stale(self, now_ns: int) -> bool:

@@ -38,7 +38,7 @@ Preregistered on-robot trial. Four walks per policy on one free floor, balanced 
 | Permutation p, each retrain against original | 0.029 | Both retrains |
 | Static friction, calves | 0.42 to 0.96 N m | Hung robot probe |
 | ONNX parity drift, walked policies | 1.2e-06 to 1.7e-06 | Tolerance 1e-5 |
-| Unit tests passing in CI | 252 | Torch-free, ROS-free |
+| Unit tests passing in CI | 476 | Torch-free, ROS-free |
 
 ## Quick start
 
@@ -65,7 +65,7 @@ Training and export run in the Isaac Lab Python context; the ROS 2 deploy stack 
 |---|---|---|
 | Simulation training | PPO, layered YAML configs | Isaac Lab |
 | ONNX export and parity check | Drift below tolerance | Workstation, CI |
-| ROS 2 deploy stack, safety layer | 252 unit tests | CI, GO2 |
+| ROS 2 deploy stack, safety layer | 476 unit tests | CI, GO2 |
 | Live stand and walking | Free floor, no gantry | GO2 |
 | Joint-friction measurement | Hips, thighs, calves | GO2 (hung) |
 | Friction-aware retrain | 4 walks per policy | GO2 |

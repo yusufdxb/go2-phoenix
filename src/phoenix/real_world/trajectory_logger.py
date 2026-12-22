@@ -18,6 +18,17 @@ stable: the :mod:`phoenix.replay` module reads it back into Isaac Sim.
     contact_forces (list<float32>[4])      # per-foot normal force
     failure_flag (bool)
     failure_mode (str, nullable)
+    t_mono_ns (int64, nullable)            # CLOCK_MONOTONIC at the start of the control tick
+    imu_rx_ns (int64, nullable)            # receipt of the IMU sample the policy read
+    joint_rx_ns (int64, nullable)          # receipt of the joint sample the policy read
+    command_stale (bool, nullable)         # /cmd_vel had timed out; the policy was fed zero
+
+The last four were added in 2026-12 for recordings that need exact timing; a writer
+that does not know them leaves them null, and readers select columns by name.
+
+With ``identity`` set, ``<name>.run.json`` is written at start and completed at close
+with the row count, the reason and the sha256 of the parquet file. A run that was
+killed has no ``ended`` entry there.
 
 Writer uses row-group buffering to keep memory bounded on long rollouts.
 """
@@ -30,10 +41,13 @@ import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from .run_identity import file_sha256, identity_path, write_json_atomic
 
 logger = logging.getLogger("phoenix.real_world.trajectory_logger")
 
@@ -53,6 +67,10 @@ class TrajectoryStep:
     contact_forces: np.ndarray  # (4,)
     failure_flag: bool = False
     failure_mode: str | None = None
+    t_mono_ns: int | None = None
+    imu_rx_ns: int | None = None
+    joint_rx_ns: int | None = None
+    command_stale: bool | None = None
 
 
 _SCHEMA = pa.schema(
@@ -70,6 +88,10 @@ _SCHEMA = pa.schema(
         ("contact_forces", pa.list_(pa.float32(), 4)),
         ("failure_flag", pa.bool_()),
         ("failure_mode", pa.string()),
+        ("t_mono_ns", pa.int64()),
+        ("imu_rx_ns", pa.int64()),
+        ("joint_rx_ns", pa.int64()),
+        ("command_stale", pa.bool_()),
     ]
 )
 
@@ -84,9 +106,17 @@ class TrajectoryLogger:
                 log.append(step)
     """
 
-    def __init__(self, path: str | Path, row_group_size: int = 512) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        row_group_size: int = 512,
+        identity: dict[str, Any] | None = None,
+    ) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._identity = identity
+        if identity is not None:
+            write_json_atomic(identity_path(self.path), identity)
         self.row_group_size = row_group_size
         self._writer: pq.ParquetWriter | None = None
         self._buffer: list[dict] = []
@@ -122,12 +152,19 @@ class TrajectoryLogger:
         if len(self._buffer) >= self.row_group_size:
             self._flush()
 
-    def close(self) -> None:
+    def close(self, reason: str = "closed") -> None:
         if self._buffer:
             self._flush()
         if self._writer is not None:
             self._writer.close()
             self._writer = None
+            if self._identity is not None:
+                ended = {
+                    "reason": reason,
+                    "rows": self._rows_written,
+                    "log_sha256": file_sha256(self.path),
+                }
+                write_json_atomic(identity_path(self.path), {**self._identity, "ended": ended})
 
     def _flush(self) -> None:
         if not self._buffer:

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import rclpy
+from geometry_msgs.msg import Twist
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, JointState, Joy
 from std_msgs.msg import Bool, Float64MultiArray
@@ -40,11 +41,20 @@ class Feed:
 def lowstate():
     msg = LowState()
     msg.imu_state.quaternion = [1.0, 0.0, 0.0, 0.0]
+    msg.bms_state.soc = 80
+    for motor in msg.motor_state:
+        motor.temperature = 30
     return msg
 
 
 def joints():
     return JointState(name=JOINTS, position=[0.0] * 12, velocity=[0.0] * 12)
+
+
+def twist():
+    msg = Twist()
+    msg.linear.x = 0.4
+    return msg
 
 
 def imu():
@@ -67,8 +77,10 @@ INPUTS = {
     "joy": ("/joy", Joy, 50, lambda: Joy(buttons=[0, 0, 0, 0, 1, 0])),
     "joints": ("/joint_states", JointState, 100, joints),
     "imu": ("/imu/data", Imu, 100, imu),
+    "teleop": ("/cmd_vel", Twist, 20, twist),
 }
 OUTPUTS = {
+    "cmd": ("/cmd_vel", Twist, lambda m: [m.linear.x, m.angular.z]),
     "lowcmd": ("/lowcmd_dry", LowCmd, lambda m: [m.motor_cmd[0].kp, m.motor_cmd[0].q]),
     "estop": ("/phoenix/estop", Bool, lambda m: m.data),
     "target": (
@@ -100,7 +112,9 @@ def main(
     add=(),
     signals=(),
     resume_after=None,
+    add_after=0.0,
     lowstate_readers=1,
+    wait_for_motion=False,
     deadman_first=False,
     ready_target=None,
 ):
@@ -111,7 +125,7 @@ def main(
     Everything happens at time ``at``: the clock steps by ``offset``, the inputs in ``stop``
     fall silent, those in ``release`` report a released button, further publishers in ``add``
     appear, and ``signals`` [(pid, signal)] are sent. Stopped processes continue after
-    ``resume_after`` seconds."""
+    ``resume_after`` seconds, and the publishers in ``add`` appear after ``add_after``."""
     rclpy.init()
     node = rclpy.create_node("observer")
     qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -178,8 +192,13 @@ def main(
     if silent:
         print(f"never published: {silent}", file=sys.stderr)
         sys.exit(3)
+    if wait_for_motion:
+        spin_until(time.monotonic() + 40.0, lambda: seen["cmd"] and seen["cmd"][-1][1][0] >= 0.2)
+        if not seen["cmd"] or seen["cmd"][-1][1][0] < 0.2:
+            print("the sequence never started", file=sys.stderr)
+            sys.exit(3)
     # An executor busy at the moment of the step does not stall: let it settle.
-    spin_until(time.monotonic() + 0.5)
+    spin_until(time.monotonic() + (0.0 if wait_for_motion else 0.5))
     for v in seen.values():
         v.clear()
 
@@ -206,6 +225,8 @@ def main(
     for f in feeds:
         if f.name in release:
             f.msg = WirelessController(keys=0)
+    if add_after:
+        spin_until(start + at + add_after)
     feeds += [feed(name) for name in add]
     if resume_after is not None:
         spin_until(start + at + resume_after)

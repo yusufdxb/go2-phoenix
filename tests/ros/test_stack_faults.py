@@ -7,7 +7,7 @@ software commands, not what a robot does with it.
 
 from __future__ import annotations
 
-from signal import SIGKILL, SIGSTOP
+from signal import SIGKILL, SIGSTOP, SIGTERM
 
 import pytest
 
@@ -20,6 +20,7 @@ HOLD, ACTIVE = (20.0, 0.0), 25.0  # (kp, target of a joint measured at 0 rad), k
 #: Time until hold: the bridge's command watchdog (0.2 s) or estop timeout (0.8 s, after the
 #: deadman node's own 0.5 s), plus scheduling.
 FAST_S, SLOW_S = 0.7, 1.8
+MAX_GAP_S = 0.5
 
 
 @pytest.fixture
@@ -47,6 +48,11 @@ def stack(run, policy):
 
 
 def commands(seen, since, until=DURATION):
+    """What the bridge sent in this time. Silence is a failure: the motors would keep the
+    last command, and a hold that is never sent is no hold."""
+    times = [since, *(t for t, _ in seen["lowcmd"] if since < t < until), until]
+    gap, at = max((b - a, a) for a, b in zip(times, times[1:], strict=False))
+    assert gap < MAX_GAP_S, f"the bridge was silent for {gap:.2f} s from {at:.2f} s"
     found = {(round(kp, 3), round(q, 3)): t for t, (kp, q) in seen["lowcmd"] if since < t < until}
     print("last seen:", {k: round(t, 2) for k, t in found.items()})
     return set(found)
@@ -124,6 +130,18 @@ def test_second_heartbeat_cannot_stand_in_for_a_dead_deadman(stack) -> None:
     seen = stack(offset=NO_STEP, add=["estop"], signals=[("deadman", SIGKILL)])
     assert_active_before(seen)
     assert commands(seen, AT + SLOW_S) == {HOLD}
+
+
+def test_replaced_policy_and_deadman_are_not_followed(stack) -> None:
+    """Both leave cleanly and others take their place: there are never two at a time."""
+    seen = stack(
+        offset=NO_STEP,
+        signals=[("policy", SIGTERM), ("deadman", SIGTERM)],
+        add=["target", "estop"],
+        add_after=0.5,
+    )
+    assert_active_before(seen)
+    assert commands(seen, AT + 1.3) == {HOLD}
 
 
 def test_second_bridge_ends_in_hold(run, policy) -> None:
