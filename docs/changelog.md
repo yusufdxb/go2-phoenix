@@ -5,14 +5,19 @@ Release-style summary of past Phoenix milestones.
 ## 2026-12-22: one old message after a freeze
 
 The entries below say that a node that wakes from a freeze latches, says stop or falls silent. **Not quite: the message it was sending when it froze still
-gets out first.** At most one per freeze, decided before it; no check inside the process can prevent it. CI found it.
+gets out first.** At most one per freeze and topic, decided before it; no check inside the process can prevent it. CI found it.
 
 - **A real hole, closed:** a policy node frozen at the start of a step woke, found its sensors stale, aborted and sent the default pose, a target
   decided after waking (7 of 800 freezes aimed at its publishing). The default pose now passes the same check as every other target.
+- **A second one, found in review:** stalled for 0.17 to 0.215 s in the middle of sending, the policy node sent the old target and then the default pose of
+  its abort. The bridge took the two for a policy in control and drove at kp 25 for 0.16 to 0.18 s. **An abort now sends no target at all**, whatever
+  its reason, and neither does a shutdown. The bridge then holds 0.2 s after the last target.
+- After a freeze the bridge waits for the present posture, for 0.1 s at most, before it holds. The first hold commands used the posture from before the freeze.
 - The bridge follows targets after a gap only from the second one on. One old target from a waking policy node had driven the motors at kp
   25 for 0.16 to 0.18 s.
-- The freeze tests allow exactly that one message and nothing else, and freeze both nodes on either side of their last check.
-- Documented: after a stall below the limit the bridge returns control to the policy by itself, without a stand-up.
+- The freeze tests allow exactly that one message and nothing else, and freeze both nodes on either side of their last check. The inputs change with every
+  message, so the tests recognise the old one by its content and not by its time.
+- Documented, and still open: after a stall below the limit the bridge returns control to the policy by itself, without a stand-up.
 - [What it means for the robot](DEVELOPMENT.md#safety-semantics-on-the-deploy-path), measured with `tests/ros/freeze_window.py`.
 
 ## 2026-12-22: start of the bridge documented, one log line

@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-521 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 164 are marked `sim`/`ros` and deselected
+529 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 172 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-521 passed, 6 skipped, 164 deselected; the sixth skip needs
+529 passed, 6 skipped, 172 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -94,27 +94,37 @@ falls silent, each until it is restarted (`sim2real/liveness.py`). While the bri
 nothing in this repository catches that.
 
 **One old message can still get out when a frozen node wakes**: the one it was sending when it froze. No check inside the process can call it
-back. At most one per freeze, decided before it, and out within a few milliseconds (at most 5.6 ms when measured). At a random
-moment it happened in 3 of 2000 freezes under FastDDS and 4 of 2000 under CycloneDDS
-([data](evidence/2026-12-22_freeze_window/README.md), `tests/ros/freeze_window.py`). For the robot that means:
+back. At most one per freeze and topic, decided before the freeze, and the first message out. How long it takes after waking has no bound: up to
+56 ms were measured on a loaded desktop. How often it happens at a random moment, measured twice with different programs:
 
-- **From the bridge:** one command at kp 25 that may be as old as the freeze, then hold at kp 20. Its targets are within 0.175 rad of the
-  posture measured *before* the freeze, not of the present one. The motors had the last command of the same stream all along, so
-  it prolongs that by a few milliseconds.
+| Old messages per freeze | Bridge, FastDDS | Bridge, CycloneDDS | Policy node, FastDDS | Policy node, CycloneDDS |
+|---|---|---|---|---|
+| [ours](evidence/2026-12-22_freeze_window/README.md), `tests/ros/freeze_window.py` | 5 of 1000 | 4 of 1000 | 2 of 1000 | 0 of 1000 |
+| independent review | 20 of 3000 | 18 of 3000 | 4 of 1500 | 1 of 1500 |
+
+For the robot that means:
+
+- **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
+  freeze, not of the present one. Then hold at kp 20. The bridge waits with it until it has read the present posture, for 0.1 s at most; before, the
+  first one or two hold commands targeted the posture from before the freeze, without a clip. If `/lowstate` is gone, it still does after 0.1 s.
 - **From the policy node:** one target, which the bridge does not follow. After a gap it follows from the second target on; before
-  that, one old target drove the motors for 0.16 to 0.18 s.
+  that, one old target drove the motors for 0.16 to 0.18 s. **An abort sends no target either**: a node that stalled for 0.17 to 0.215 s in the middle
+  of sending sent the old target and then the default pose, two in a row, and the bridge drove for 0.16 to 0.18 s.
 - **From a deadman node:** one old "held", then "stop". It can only matter if the bridge has not latched yet, after a freeze of 0.5 to 0.8 s.
-- **From the state bridge or the player:** one old state, or one old velocity command followed by zero.
+- **From the state bridge:** one old message on each of its two topics, `/imu/data` and `/joint_states`.
+- **From the player:** one old velocity command followed by zero.
 
 The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of 0.165 s can already latch it
 with every source alive, on the age of `/lowstate`, and from 0.18 s it always does (simulated, over the phases of the timers). In the review a
 0.19 s freeze did.
 
-**After a shorter stall control returns to the policy by itself.** Hold for old targets is not latched: if the policy node or the bridge pauses for
-less than its limit, the bridge holds at kp 20 and then follows the targets again at kp 25, from the second one on. There is no stand-up
-and no ramp, only the clip of 0.175 rad per command around the measured posture, and nobody has to agree. In simulation a 0.16 s pause of either node in
-all 10 timer phases led to hold and back (`test_control_returns_by_itself_after_a_stall_below_the_limit`). So a stall during a walk can
-mean a short hold in the middle of a step.
+**Open: after a shorter stall control returns to the policy by itself.** Hold for old targets is not latched: if the policy node or the bridge pauses for
+less than its limit, the bridge follows the targets again at kp 25, from the second one on, and nobody has to agree. The worst case seen in the
+review: the last command stays on the motors for 0.15 to 0.17 s, then 20 to 60 ms of hold at kp 20, then kp 25 without a ramp, with only the clip of
+0.175 rad per command around the measured posture. **During a walk the robot could stumble or fall. This has not been tested, not even in a physics
+simulation.** In the simulated ROS a 0.16 s pause of either node in all 10 timer phases led to hold and back
+(`test_control_returns_by_itself_after_a_stall_below_the_limit`). It has been decided that control must not return without a new press of the deadman;
+until that change is merged, main behaves as described here.
 
 A node that cannot settle, because it keeps pausing for longer than its limit, uses no message at all. It logs the reason 3 s after its
 first tick and every 3 s after that.
@@ -169,8 +179,8 @@ asserted estop, not as "OK to keep going." Every gate is a pure function in
   measured posture. So the joints move towards the default pose before the policy runs.
 - **Past the grace window**, an unmet precondition latches the abort with a
   specific reason (`estop_publisher_missing`, `estop_heartbeat_stale`,
-  `external_estop`, `sensor_missing`, `sensor_stale`); the node publishes the
-  safe default stand pose.
+  `external_estop`, `sensor_missing`, `sensor_stale`); the node sends no more
+  targets, and the bridge holds.
 - **Slew-rate cap is shared.** Both sides call
   `per_step_clip_array(target, current, MAX_DELTA_PER_STEP_RAD)` with the
   constant living in `safety.py`.
