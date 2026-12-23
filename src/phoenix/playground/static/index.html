@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phoenix Playground</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <h1>Phoenix Playground</h1>
+  <div class="seg" id="sets" role="radiogroup" aria-label="Policy set"></div>
+  <span class="grow"></span>
+  <span class="meta">MuJoCo <b id="rate">1.0x</b></span>
+  <span class="meta num" id="clock">0.0 s</span>
+  <button id="pause">Pause</button>
+  <button id="reset">Reset</button>
+  <button id="record">Record</button>
+</header>
+
+<main>
+  <aside id="plant" aria-label="Robot and floor">
+    <h2>Robot and floor</h2>
+    <div id="sliders"></div>
+    <h2>Push</h2>
+    <div class="pushes">
+      <label>Speed <output id="pushv">0.6 m/s</output><input id="push" type="range" min="0.2" max="2" step="0.1" value="0.6"></label>
+      <div class="row"><button data-push="0,1">Left</button><button data-push="1,0">Forward</button><button data-push="-1,0">Back</button><button data-push="0,-1">Right</button></div>
+    </div>
+    <h2>Policies</h2>
+    <div id="policies"></div>
+  </aside>
+
+  <section id="stage">
+    <canvas id="view"></canvas>
+    <div id="owner" aria-live="polite">
+      <span id="kind"></span><strong id="skill"></strong><span id="detail"></span>
+    </div>
+    <div id="notice" hidden><span></span><button id="ack">Acknowledge</button></div>
+    <ol id="events" aria-label="Who had the joints"></ol>
+    <div id="dock">
+      <div class="skills" id="skills"></div>
+      <div class="drive">
+        <div class="keys" aria-hidden="true"><kbd data-k="q">Q</kbd><kbd data-k="w">W</kbd><kbd data-k="e">E</kbd><kbd data-k="a">A</kbd><kbd data-k="s">S</kbd><kbd data-k="d">D</kbd></div>
+        <label>Forward speed <output id="speedv"></output><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.3"></label>
+      </div>
+    </div>
+  </section>
+
+  <aside id="telemetry" aria-label="Telemetry">
+    <p class="key"><i class="cmd"></i>command <i></i>measured</p>
+    <h2>Forward speed<b class="num" id="v-now"></b></h2>
+    <canvas class="plot" id="p-vel"></canvas>
+    <h2>Turn rate<b class="num" id="w-now"></b></h2>
+    <canvas class="plot" id="p-yaw"></canvas>
+    <h2>Body height<b class="num" id="h-now"></b></h2>
+    <canvas class="plot" id="p-height"></canvas>
+    <h2>Tilt<b class="num" id="t-now"></b></h2>
+    <canvas class="plot" id="p-tilt"></canvas>
+    <h2>Feet on the ground</h2>
+    <canvas class="plot feet" id="p-feet"></canvas>
+    <h2>Joint torque, share of limit<b class="num" id="pw-now"></b></h2>
+    <div id="torque"></div>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

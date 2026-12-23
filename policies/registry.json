@@ -1,0 +1,336 @@
+{
+  "schema": "phoenix-policy-registry/v1",
+  "repository": "yusufdxb/go2-phoenix",
+  "release": "v1.0.0",
+  "weights": "Not published yet. The license terms of the training simulator do not say whether trained weights may be redistributed; NVIDIA was asked on 2026-12-23.",
+  "policies": {
+    "walk-a": {
+      "title": "Walk, original",
+      "skill": "walk",
+      "stance": "h25",
+      "files": {
+        "curriculum_state.json": "761506c93e7300ade064e41135dc63e18cc6d4756cb275026e34362c5b6615c5",
+        "manifest.json": "c6d4a32021ea064e7079ce08f21af5d16d1161b58095d2b271a3e7ac649d209a",
+        "policy.onnx": "6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32",
+        "policy.onnx.data": "b6ec50ed6e295aecc0bb3b6d801d3a089c890af491956b1f4f1358c25079797b",
+        "training_spec.json": "45e8ea643b1c7563acab6acb009fe08873ce4ee9233fed18f50792a22bbcf88d"
+      },
+      "checkpoint": {
+        "asset": "walk-a_model_2750.pt",
+        "sha256": "e03013d19ccc5df92a58762f8b76566a745c131534e8949ff1275739378198e4"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 47,
+        "iteration": 2750,
+        "commit": "f417879d66e650445bc4ad9066c1f9034b5ff0de",
+        "fine_tuned_from": null,
+        "retrainable": true
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-10-07: first stands and walking commands on the GO2",
+          "2026-10-20: arm A of the walking trial, 0.81 m of 1.20 m, mean of 4",
+          "2026-11-05: walked, stopped, handed over to mark-short, resumed walking (one run)"
+        ],
+        "not_shown": [
+          "Turns on the robot reach about a fifth of the command",
+          "Trained without joint friction"
+        ]
+      },
+      "command_range": {
+        "lin_vel_x": [
+          -0.8,
+          1.0
+        ],
+        "lin_vel_y": [
+          -0.5,
+          0.5
+        ],
+        "ang_vel_z": [
+          -1.0,
+          1.0
+        ]
+      }
+    },
+    "walk-b": {
+      "title": "Walk, measured friction",
+      "skill": "walk",
+      "stance": "h25",
+      "files": {
+        "manifest.json": "8dd3a2bfba8f9aaf4f9413c8e51e92d2d68965489f9e6962e04c658f4efaecc5",
+        "policy.onnx": "b7427fb8406a4faf55df71db52c1a009608c07df74f201dd6578f6bff2c2b303",
+        "policy.onnx.data": "1352e081e456c63d6039799a4727020480331676d647ae488dd6c5db787f88bb",
+        "training_spec.json": "25f34c9e3aff150aca8897f28b6108b9ffe5aac4e2ddca4ee7ebeac56e2b72f8"
+      },
+      "checkpoint": {
+        "asset": "walk-b_model_3749.pt",
+        "sha256": "a3bcbc3555dce9826c63032d44a1b70a21182bc1e10131782045fba22fa55ed0"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 62,
+        "iteration": 3749,
+        "commit": "8246211b3793ffa13d53653ad76819924655508a",
+        "fine_tuned_from": "walk-a",
+        "retrainable": true
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-10-20: arm B of the walking trial, 1.19 m of 1.20 m, mean of 4"
+        ],
+        "not_shown": [
+          "Turns, other speeds and other floors on the robot",
+          "On the robot, that friction made the difference and not 1,000 more iterations (shown in simulation only)"
+        ]
+      },
+      "command_range": {
+        "lin_vel_x": [
+          -0.8,
+          1.0
+        ],
+        "lin_vel_y": [
+          -0.5,
+          0.5
+        ],
+        "ang_vel_z": [
+          -1.0,
+          1.0
+        ]
+      }
+    },
+    "walk-c": {
+      "title": "Walk, broad friction",
+      "skill": "walk",
+      "stance": "h25",
+      "files": {
+        "manifest.json": "222910cf5c82878ab1f008269182d8ab9d0215ff15c640bb584bd35a42622060",
+        "policy.onnx": "c71f9c1ba58736ef659d0d2286ca36676461c17e2af9c05db7951cadec2fda4c",
+        "policy.onnx.data": "5564d415799eb106c17284394889cce0d07a5ef7002452f167e3085aafe65a93",
+        "training_spec.json": "05062ae8073116a37d11291de7dd78adcbd892b9f31bb3df45fd1a795ca3abb9"
+      },
+      "checkpoint": {
+        "asset": "walk-c_model_3749.pt",
+        "sha256": "2cb90346dfaa8badb56ec7a1c00e2105bb52f1df6b32f4d13949c8942963fb0e"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 60,
+        "iteration": 3749,
+        "commit": "c3a33d88de3a1ac3a18da1df30e5cf4f89c4152b",
+        "fine_tuned_from": "walk-a",
+        "retrainable": true
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-10-20: arm C of the walking trial, 1.24 m of 1.20 m, mean of 4"
+        ],
+        "not_shown": [
+          "Turns, other speeds and other floors on the robot",
+          "On the robot, that friction made the difference and not 1,000 more iterations (shown in simulation only)"
+        ]
+      },
+      "command_range": {
+        "lin_vel_x": [
+          -0.8,
+          1.0
+        ],
+        "lin_vel_y": [
+          -0.5,
+          0.5
+        ],
+        "ang_vel_z": [
+          -1.0,
+          1.0
+        ]
+      }
+    },
+    "walk-tall": {
+      "title": "Walk, tall stance",
+      "skill": "walk",
+      "stance": "tall",
+      "files": {
+        "manifest.json": "3e50970e65d34e6c6b19ec3b815490835f13f60e536c68de7b845c43889cd662",
+        "policy.onnx": "2a3c06a6bb448028525bb19e69d13d9acbd55f8600dcc314fd65dd1b9048a372",
+        "policy.onnx.data": "e7b042db1ac9a50b1edeedf8e31b7d5ff97797d831e47dfaf3a547d0869ca105",
+        "training_spec.json": "d2eecd8d9056c596077f0a41603209ad59dc692c479a1e627700a360589ccd02"
+      },
+      "checkpoint": {
+        "asset": "walk-tall_model_1499.pt",
+        "sha256": "483a546f77d20f939b636ed3602163ac3ecfa2993b00f54a8214e6903ef93e28"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 71,
+        "iteration": 1499,
+        "commit": "59269a64018082d65022b6e11a6f362660008c9d",
+        "fine_tuned_from": "earlier tall walkers, not released",
+        "retrainable": false
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-11-05: held the tall stand at zero command before and after mark-tall (two runs)"
+        ],
+        "not_shown": [
+          "Walking on the robot: only the zero-command stand has run there"
+        ]
+      },
+      "command_range": {
+        "lin_vel_x": [
+          -0.8,
+          1.0
+        ],
+        "lin_vel_y": [
+          -0.5,
+          0.5
+        ],
+        "ang_vel_z": [
+          -1.0,
+          1.0
+        ]
+      }
+    },
+    "walk-tall-fast": {
+      "title": "Walk, tall and fast",
+      "skill": "walk",
+      "stance": "tall",
+      "files": {
+        "manifest.json": "962d7e00e2bd034e5da9c1efa8e9735066ab28d32359c2d8c08e2454a967ca20",
+        "policy.onnx": "8a54a833b22e6442242ac3070a0fedc8ab0d3ebeecb037d0000fa4f038e0fd51",
+        "policy.onnx.data": "0c0548fa806b6fa2117435fe0ef35a9f8ef1bacdcb1e7474bca7484060e03d9f",
+        "training_spec.json": "b1c0158d483055a8256bbdf58d759584edc196392603a3e005896544b624e615"
+      },
+      "checkpoint": {
+        "asset": "walk-tall-fast_model_300.pt",
+        "sha256": "cd17576136aad4c288167548d8f1be73cd79659568eb2e2acbc7b4b58aba3d73"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 71,
+        "iteration": 300,
+        "commit": "185452f64333992aa0994acba09bf51c609cf1cd",
+        "fine_tuned_from": "walk-tall",
+        "retrainable": true
+      },
+      "evidence": {
+        "tier": "simulation",
+        "shown": [
+          "0.6 m/s in MuJoCo, 103 % of the command (phoenix bench)"
+        ],
+        "not_shown": [
+          "No robot run is on record",
+          "Trained for -1.0 to 2.5 m/s; commands are cut to 1.0 m/s here because the development notes report falls above 2.0 m/s"
+        ]
+      },
+      "command_range": {
+        "lin_vel_x": [
+          -1.0,
+          1.0
+        ],
+        "lin_vel_y": [
+          -0.5,
+          0.5
+        ],
+        "ang_vel_z": [
+          -1.0,
+          1.0
+        ]
+      }
+    },
+    "mark-short": {
+      "title": "MARK, short stance",
+      "skill": "mark",
+      "stance": "h25",
+      "files": {
+        "manifest.json": "3e41bc59f5fe5fbc2e32719adf7054effb5155c3e370d243821373db6a0a13cd",
+        "policy.onnx": "cacc38483522bc8c415652659ae8390a29becfee894649b2064e73c496c91343",
+        "spec.json": "29144e15c1aa4bd35df10a4e8b889b6b440af63fd827cd6d695ad3981d0c134e"
+      },
+      "checkpoint": {
+        "asset": "mark-short_model_7898.pt",
+        "sha256": "9cebf25fd08474737c9cef8bccb44de674e9d533dc58640074e5a92d9f488d9d"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 4,
+        "iteration": 7898,
+        "commit": null,
+        "fine_tuned_from": "mark_r7_off_s2 iteration 6398, not released",
+        "retrainable": false
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-11-05: three runs, foot raised 21 to 22 cm; in one of them the robot walked before and after"
+        ],
+        "not_shown": [
+          "More than three runs",
+          "Any floor but one"
+        ]
+      }
+    },
+    "mark-tall": {
+      "title": "MARK, tall stance",
+      "skill": "mark",
+      "stance": "tall",
+      "files": {
+        "manifest.json": "30337ae1d684d22ad2587bb66b3388991746c87d73c606e73681275706e6ad30",
+        "policy.onnx": "1a683e2567a3400e582f0bb0e81944e69f4e545e41534fe3b791ece403085d09",
+        "spec.json": "06cc3f8b2a79dee46d21859a31ed7e23ce5d9d9e636728680db70590924f0606"
+      },
+      "checkpoint": {
+        "asset": "mark-tall_model_16895.pt",
+        "sha256": "c48039fdd40af5db81c4e8f3728f75ca006e7c20aa47be5f1b028d48a01257ab"
+      },
+      "training": {
+        "simulator": "Isaac Lab (PhysX)",
+        "seed": 4,
+        "iteration": 16895,
+        "commit": null,
+        "fine_tuned_from": "tall_mark_r2 iteration 14396, not released",
+        "retrainable": false
+      },
+      "evidence": {
+        "tier": "hardware",
+        "shown": [
+          "2026-11-05: two runs, foot raised 20 cm, tilt at most 5 degrees while a policy drove"
+        ],
+        "not_shown": [
+          "After walking on the robot: the walk, MARK, walk sequence ran only on the short stance",
+          "More than two runs"
+        ]
+      }
+    }
+  },
+  "mujoco_model": {
+    "repository": "google-deepmind/mujoco_menagerie",
+    "commit": "822c2d8f877dd166c5b7d3c9f7e3c3b6589473b7",
+    "path": "unitree_go2",
+    "license": "BSD-3-Clause (Unitree Robotics)",
+    "files": {
+      "LICENSE": "7e2dfda59b98e38d123f539b59ecb637ffd8908d19e09f7765884a309f010d40",
+      "assets/base_0.obj": "8cdc53719002a5ee737d867904e534a6d6fa930b616bdcc1b3131e577d4e46c0",
+      "assets/base_1.obj": "39d2f4724ff64dd5a0640c308fd98902a2946660a8d033ec8dbf368fd5af0dd6",
+      "assets/base_2.obj": "29cae463f95d678e4ede863c36c9b19b0d356b8340412add10670d70bdcc3095",
+      "assets/base_3.obj": "f51ba43bf300e68957a0c1aa83eaf3e4926f4ac7e64a0d6c33ae5d21fcbcf5f6",
+      "assets/base_4.obj": "49ddec0129546e5dd2075d5beacf7f207baa2860aeff7626818e64d2efbf3821",
+      "assets/calf_0.obj": "4a818cd563c5b7e2a271504442d05fd777d38cbaa028d4a10ad29c9f87bb355e",
+      "assets/calf_1.obj": "51950c3a153ae3208592df86ea11c9d6756f8f645ebca5caf6910c61aeb03817",
+      "assets/calf_mirror_0.obj": "6dc0406207a1c08a5953fd5962aca1a270fd06593d30d100205e05c1b32d4af2",
+      "assets/calf_mirror_1.obj": "f84f5af90b914633165beb3a5493ee499169144c5797dcf04c6eb5842f74b31a",
+      "assets/foot.obj": "df9e78a7c0110d02557439010f2a5f11f0ec4fd907b32704145dbd6aa7affc0b",
+      "assets/hip_0.obj": "cc29932ab4d251ce3f72389ec4c1f757e44eee138b87e772b648c2bc76b506cd",
+      "assets/hip_1.obj": "3fd5bd9b2ef6abe622c0739d3c67eaa1679b19b47132951972c4892a779ea7cf",
+      "assets/thigh_0.obj": "bb3edfe6a7b04f4f4dff1ce7b05d426ddce941e276cc6372fb542055893c71ec",
+      "assets/thigh_1.obj": "3a631822f9f7d2114b1b79dcdff5abf95103630abb7d91d1f3b8b18117132ed2",
+      "assets/thigh_mirror_0.obj": "07abaedce761f1dd48647384ac14ba1959276bc78d5a2a62051e8f1c6093933b",
+      "assets/thigh_mirror_1.obj": "db984a3e983eabbc9b38183427cca9ab0bb3bdb049f9eab030e06edda36579d6",
+      "go2.xml": "50adb09a4365293e2acdaf2010ae35a82b0f09fea18ae51806fef91e310ed04a",
+      "scene.xml": "b56123ea2bf09070bf4054f0be9aa418e49041ddddce44dbbf7ab35e8b732641"
+    }
+  }
+}

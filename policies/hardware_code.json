@@ -1,0 +1,27 @@
+{
+  "schema": "phoenix-hardware-code/v1",
+  "commit": "a87e19084bb385caadf685981016d4802ec9364d",
+  "ran_on": "2026-11-05, both runs of mark-tall",
+  "note": "Files of this repository that are byte-identical to the code on the robot that day. The commit is on the development branch.",
+  "files": {
+    "src/phoenix/mark/composite.py": "ee27d24b8b7bf1ed717914b0493b6e50f5dc4d9ca4d495bfb38db836123dcfd5",
+    "src/phoenix/mark/policy_core.py": "b650b23ca6b67e0b3ef37ebd57298baf1360389a46bb83b73c656ee2306a99ea",
+    "src/phoenix/mark/deploy.py": "f39ea0ef195193c778786cdf8d19a35a3f2f0fbad05043dd6983cf267e7a2a90",
+    "src/phoenix/mark/spec.py": "c769c2f4aa639fd008f19fb4b71440ef62cd318283e3d0d6c0a3433f4d1e225e",
+    "src/phoenix/velocity/contract.py": "dfe613b0a6e96f267687f5e55a7331882f74946258c18f5e95d7963d5ce8cd52",
+    "src/phoenix/velocity/observation.py": "fcaf8657f41a7442e0116ff95508bb84473fc9e8d2f1b06cc0e7dc5760c4cbf3",
+    "src/phoenix/sim2real/stance_height.py": "c213832c24ac8fd3a6459292628bc4435d711047ff73fde6c843f85a658c8c8d",
+    "src/phoenix/sim2real/leg_odometry.py": "7f002db60e889e7f0626e7184fd7be15567c472f9ab3e1cfcca07b0c53f933a2",
+    "src/phoenix/sim2real/go2_model.py": "676f1c25cdad1aef004f1567c4f9775dc019c3c958cd144481d88b1cfe238c62",
+    "src/phoenix/sim2real/sit_policy.py": "adc81a812adcb66f33bccc8589efb1920b9a079e7f55ac3193f0c5307b625b1a",
+    "src/phoenix/sim2real/fix_stand.py": "f5e9f71a4a1c44f34ff8c670da797ffa6c08a3a08e421e4e70a6f39d8b7bd771",
+    "src/phoenix/sim2real/handover.py": "6ebe91d938a227707ca47ab84c38bdb4226e3fd08702e1c60ed89d380de4cb4b"
+  },
+  "functions": {
+    "src/phoenix/sim2real/safety.py": {
+      "torque_limited_target_array": "871a7b23cdf839806ba02a1c4b7c731a37bf00125deb5f704059623236079aa8",
+      "clip_to_hard_limits_array": "54b88910c8c56c0af44769a1ae9a993ca5e5293ffdcdce37240a3d67550b62b3",
+      "SustainedClipTracker": "fb0d621f697a9136c54bd9225d00edaf6895d60adfcae1d82239a12c205a8716"
+    }
+  }
+}

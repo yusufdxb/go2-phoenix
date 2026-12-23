@@ -1,0 +1,173 @@
+{
+ "A47": {
+  "sha256": "6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32",
+  "forward 0.3": [
+   0.614,
+   false
+  ],
+  "forward 0.6": [
+   0.818,
+   false
+  ],
+  "sideways 0.2": [
+   0.242,
+   false
+  ],
+  "turn 0.5": [
+   0.239,
+   false
+  ]
+ },
+ "B61": {
+  "sha256": "950f0da282265a30077b6a674b87ebd6fae2cb54c5b10b6839c58488f6d48491",
+  "forward 0.3": [
+   0.911,
+   false
+  ],
+  "forward 0.6": [
+   0.973,
+   false
+  ],
+  "sideways 0.2": [
+   0.572,
+   false
+  ],
+  "turn 0.5": [
+   0.509,
+   false
+  ]
+ },
+ "B62": {
+  "sha256": "dac8150343c33cacab75227e87cfae48997c1bdc5defa5902d5944a6c985b0f7",
+  "forward 0.3": [
+   0.927,
+   false
+  ],
+  "forward 0.6": [
+   0.969,
+   false
+  ],
+  "sideways 0.2": [
+   0.463,
+   false
+  ],
+  "turn 0.5": [
+   0.705,
+   false
+  ]
+ },
+ "C60": {
+  "sha256": "c027f5c315a167cb0178c5d5b2aa5c806a0ceaf91f92414dc017748c4687c182",
+  "forward 0.3": [
+   1.072,
+   false
+  ],
+  "forward 0.6": [
+   1.054,
+   false
+  ],
+  "sideways 0.2": [
+   0.85,
+   false
+  ],
+  "turn 0.5": [
+   0.843,
+   false
+  ]
+ },
+ "C61": {
+  "sha256": "3c7adc9a56fd844ac390d07a9b1b8c7a1cbf7f2929d057f37123e8db1160a852",
+  "forward 0.3": [
+   1.059,
+   false
+  ],
+  "forward 0.6": [
+   1.033,
+   false
+  ],
+  "sideways 0.2": [
+   0.812,
+   false
+  ],
+  "turn 0.5": [
+   0.847,
+   false
+  ]
+ },
+ "C62": {
+  "sha256": "fd3928eae1c6726a78864a49802f1915def88d690ac71d8778090d887dddbbc6",
+  "forward 0.3": [
+   1.076,
+   false
+  ],
+  "forward 0.6": [
+   1.054,
+   false
+  ],
+  "sideways 0.2": [
+   0.624,
+   false
+  ],
+  "turn 0.5": [
+   0.805,
+   false
+  ]
+ },
+ "D60": {
+  "sha256": "d4e3d651d3c1a521ccacb2ae5efd7edc1304dadaad25390884788da993f775e8",
+  "forward 0.3": [
+   0.635,
+   false
+  ],
+  "forward 0.6": [
+   0.818,
+   false
+  ],
+  "sideways 0.2": [
+   0.023,
+   false
+  ],
+  "turn 0.5": [
+   0.405,
+   false
+  ]
+ },
+ "D61": {
+  "sha256": "04f1080df2bd51550c24270ae379fe71eb13e9ecbdd0d3d20182b4c81de4679b",
+  "forward 0.3": [
+   0.638,
+   false
+  ],
+  "forward 0.6": [
+   0.814,
+   false
+  ],
+  "sideways 0.2": [
+   0.259,
+   false
+  ],
+  "turn 0.5": [
+   0.491,
+   false
+  ]
+ },
+ "D62": {
+  "sha256": "d49057840a86c617862c9b8cd8300eecaf5749abbd338c8d40ef97d92a2ecf36",
+  "forward 0.3": [
+   0.625,
+   false
+  ],
+  "forward 0.6": [
+   0.803,
+   false
+  ],
+  "sideways 0.2": [
+   0.33,
+   false
+  ],
+  "turn 0.5": [
+   0.57,
+   false
+  ]
+ }
+}

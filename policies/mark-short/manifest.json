@@ -1,0 +1,153 @@
+{
+  "schema": "phoenix-mark-deploy-manifest/v1",
+  "checkpoint": "checkpoints/mark/mark_r9_nat_s4/2026-11-04_14-27-42/model_7898.pt",
+  "checkpoint_iter": 7898,
+  "checkpoint_sha256": "9cebf25fd08474737c9cef8bccb44de674e9d533dc58640074e5a92d9f488d9d",
+  "spec_sha256": "29144e15c1aa4bd35df10a4e8b889b6b440af63fd827cd6d695ad3981d0c134e",
+  "onnx": "policy.onnx",
+  "onnx_sha256": "cacc38483522bc8c415652659ae8390a29becfee894649b2064e73c496c91343",
+  "onnx_opset": 17,
+  "input": {
+    "name": "obs",
+    "dim": 58
+  },
+  "output": {
+    "name": "action",
+    "dim": 12,
+    "meaning": "raw mean action; target = default + 0.25 * clip(a, +-100)"
+  },
+  "contract": {
+    "schema": "phoenix-mark-deploy/v1",
+    "obs_dim": 58,
+    "walk_obs_dim": 45,
+    "walk_obs_schema": "phoenix-velocity-obs/v2",
+    "mark_obs_schema": "phoenix-mark-obs/v1",
+    "phase_dim": 13,
+    "phase_layout": [
+      "onehot_PRE",
+      "onehot_SHIFT",
+      "onehot_RAISE",
+      "onehot_HOLD",
+      "onehot_LOWER",
+      "onehot_RECOVER",
+      "onehot_POST",
+      "progress",
+      "lift_ref_minus_default_hip",
+      "lift_ref_minus_default_thigh",
+      "lift_ref_minus_default_calf",
+      "airborne",
+      "shift_weight"
+    ],
+    "joint_order": [
+      "FL_hip_joint",
+      "FR_hip_joint",
+      "RL_hip_joint",
+      "RR_hip_joint",
+      "FL_thigh_joint",
+      "FR_thigh_joint",
+      "RL_thigh_joint",
+      "RR_thigh_joint",
+      "FL_calf_joint",
+      "FR_calf_joint",
+      "RL_calf_joint",
+      "RR_calf_joint"
+    ],
+    "default_joint_pos": [
+      0.1,
+      -0.1,
+      0.1,
+      -0.1,
+      0.8,
+      0.8,
+      1.0,
+      1.0,
+      -1.5,
+      -1.5,
+      -1.5,
+      -1.5
+    ],
+    "action_dim": 12,
+    "action_scale": 0.25,
+    "action_clip": 100.0,
+    "policy_gains": {
+      "kp": 25.0,
+      "kd": 0.5
+    },
+    "stage": {
+      "shift_scale": 1.0,
+      "amplitude": 1.0,
+      "hold_s": 2.5
+    },
+    "clock": {
+      "pre_value": -1.0,
+      "unit": "seconds since the policy check passed (first sequence tick = 0)",
+      "control_hz": 50,
+      "boundary_eps_s": 1e-09,
+      "sequence_s": 6.5,
+      "min_post_s": 4.0
+    },
+    "timing": {
+      "pre_s": [
+        3.0,
+        5.0
+      ],
+      "shift_s": 1.0,
+      "raise_s": 1.0,
+      "hold_s": [
+        2.0,
+        3.0
+      ],
+      "lower_s": 1.0,
+      "recover_s": 1.0,
+      "episode_length_s": 16.0,
+      "min_post_s": 4.0
+    },
+    "pose": {
+      "lifted_leg": "RR",
+      "lift_hip_rad": -0.9,
+      "lift_thigh_rad": 0.55,
+      "lift_calf_rad": -1.8,
+      "com_shift_x_m": 0.02,
+      "com_shift_y_m": 0.05,
+      "base_roll_rad": 0.0,
+      "base_height_offset_m": 0.0,
+      "min_clearance_m": 0.08,
+      "min_outward_m": 0.04,
+      "target_clearance_m": 0.2,
+      "airborne_extent": 0.2,
+      "stance_foot_lateral_b_m": 0.172,
+      "foot_radius_m": 0.022,
+      "lifted_joint_pos": {
+        "RR_hip_joint": -0.9,
+        "RR_thigh_joint": 0.55,
+        "RR_calf_joint": -1.8
+      }
+    },
+    "entry_check": {
+      "max_q_err_rad": 0.2,
+      "max_dq_rad_s": 1.0,
+      "max_gyro_rad_s": 0.3,
+      "max_tilt_rad": 0.15,
+      "min_stance_height_m": 0.25,
+      "ticks": 25,
+      "timeout_s": 3.0,
+      "on_timeout": "REFUSE: hold the stance, never start the clock"
+    },
+    "abort": {
+      "tilt_rad": 0.8,
+      "min_stance_height_m": 0.16
+    }
+  },
+  "contract_sha256": "65ec3135dc83b314c3f84c9ef8b55d1a4b9ea04e0cabc39d0b2c80aaf0b50e78",
+  "static_parity": {
+    "n_inputs": 22001,
+    "torch_vs_onnx_max_abs": 6.103515625e-05,
+    "torch_vs_mlp_forward_max_abs": 3.0517578125e-05,
+    "onnx_batch1_vs_torch_max_abs": 3.0517578125e-05,
+    "unit_normal_inputs_torch_vs_onnx_max_abs": 1.52587890625e-05,
+    "unit_normal_inputs_max_abs_action": 63.684139251708984,
+    "max_abs_action": 238.80728149414062
+  },
+  "export_git_head": "",
+  "export_tree_dirty_src_scripts": false
+}

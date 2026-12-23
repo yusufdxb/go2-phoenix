@@ -1,0 +1,567 @@
+{
+  "curriculum": {
+    "advance_success_rate": 0.8,
+    "enabled": true,
+    "max_fall_rate": 0.05,
+    "min_window_episodes": 256,
+    "probe_fraction": 0.1,
+    "replay_fraction": 0.2,
+    "stages": [
+      {
+        "amplitude": 0.0,
+        "description": "stable four-leg standing through the clock",
+        "hold_s": [
+          2.0,
+          3.0
+        ],
+        "name": "A",
+        "push_scale": 0.0,
+        "shift": 0.0
+      },
+      {
+        "amplitude": 0.0,
+        "description": "controlled weight shift, no lift",
+        "hold_s": [
+          2.0,
+          3.0
+        ],
+        "name": "B",
+        "push_scale": 0.0,
+        "shift": 1.0
+      },
+      {
+        "amplitude": 0.35,
+        "description": "short RR lift (35% of the pose)",
+        "hold_s": [
+          0.5,
+          1.0
+        ],
+        "name": "C",
+        "push_scale": 0.0,
+        "shift": 1.0
+      },
+      {
+        "amplitude": 0.7,
+        "description": "larger lift and lateral extension (70%)",
+        "hold_s": [
+          1.0,
+          1.5
+        ],
+        "name": "D1",
+        "push_scale": 0.0,
+        "shift": 1.0
+      },
+      {
+        "amplitude": 1.0,
+        "description": "full marking pose, short hold",
+        "hold_s": [
+          1.0,
+          1.5
+        ],
+        "name": "D2",
+        "push_scale": 0.0,
+        "shift": 1.0
+      },
+      {
+        "amplitude": 1.0,
+        "description": "three-leg balance for 2-3 s",
+        "hold_s": [
+          2.0,
+          3.0
+        ],
+        "name": "E",
+        "push_scale": 0.0,
+        "shift": 1.0
+      },
+      {
+        "amplitude": 1.0,
+        "description": "full sequence under pushes: lowering and recovery",
+        "hold_s": [
+          2.0,
+          3.0
+        ],
+        "name": "F",
+        "push_scale": 1.0,
+        "shift": 1.0
+      }
+    ],
+    "start_level": 0,
+    "window_episodes_per_env": 1.0
+  },
+  "derived": {
+    "actor_obs_dim": 58,
+    "control_hz": 50,
+    "critic_obs_dim": 75,
+    "joint_order": [
+      "FL_hip_joint",
+      "FR_hip_joint",
+      "RL_hip_joint",
+      "RR_hip_joint",
+      "FL_thigh_joint",
+      "FR_thigh_joint",
+      "RL_thigh_joint",
+      "RR_thigh_joint",
+      "FL_calf_joint",
+      "FR_calf_joint",
+      "RL_calf_joint",
+      "RR_calf_joint"
+    ],
+    "lifted_joint_pos": {
+      "RR_calf_joint": -1.8,
+      "RR_hip_joint": -0.9,
+      "RR_thigh_joint": 0.55
+    },
+    "max_episode_steps": 800,
+    "phases": [
+      "PRE",
+      "SHIFT",
+      "RAISE",
+      "HOLD",
+      "LOWER",
+      "RECOVER",
+      "POST"
+    ],
+    "step_dt": 0.02,
+    "walk_actor_obs_dim": 45
+  },
+  "domain_randomization": {
+    "actuator_latency_physics_steps": [
+      0,
+      4
+    ],
+    "base_com_x": [
+      -0.03,
+      0.03
+    ],
+    "base_com_y": [
+      -0.03,
+      0.03
+    ],
+    "base_com_z": [
+      -0.02,
+      0.02
+    ],
+    "base_mass_add_kg": [
+      -1.0,
+      3.0
+    ],
+    "dynamic_friction": [
+      0.3,
+      1.1
+    ],
+    "joint_armature_add": [
+      0.0,
+      0.01
+    ],
+    "joint_friction_broad_nm": [
+      0.0,
+      0.0
+    ],
+    "joint_friction_jitter": 0.0,
+    "joint_friction_load": [
+      0.0,
+      0.0
+    ],
+    "joint_friction_model": "off",
+    "joint_friction_scale": [
+      1.0,
+      1.0
+    ],
+    "joint_viscous_calf": [
+      0.0,
+      0.0
+    ],
+    "joint_viscous_hip": [
+      0.0,
+      0.0
+    ],
+    "joint_viscous_thigh": [
+      0.0,
+      0.0
+    ],
+    "material_buckets": 64,
+    "motor_damping_scale": [
+      0.7,
+      1.3
+    ],
+    "motor_stiffness_scale": [
+      0.7,
+      1.3
+    ],
+    "push_interval_s": [
+      3.0,
+      6.0
+    ],
+    "push_velocity_xy": [
+      -0.3,
+      0.3
+    ],
+    "reset_ang_vel": [
+      -0.1,
+      0.1
+    ],
+    "reset_joint_pos_offset": [
+      -0.2,
+      0.2
+    ],
+    "reset_lin_vel": [
+      -0.1,
+      0.1
+    ],
+    "reset_xy_m": [
+      -0.5,
+      0.5
+    ],
+    "reset_yaw_rad": [
+      -3.141592653589793,
+      3.141592653589793
+    ],
+    "restitution": [
+      0.0,
+      0.1
+    ],
+    "static_friction": [
+      0.3,
+      1.3
+    ]
+  },
+  "env_spacing": 2.5,
+  "num_envs": 4096,
+  "obs_schema": "phoenix-mark-obs/v1",
+  "pose": {
+    "airborne_extent": 0.2,
+    "base_height_offset_m": 0.0,
+    "base_roll_rad": 0.0,
+    "com_shift_x_m": 0.02,
+    "com_shift_y_m": 0.05,
+    "foot_radius_m": 0.022,
+    "lift_calf_rad": -1.8,
+    "lift_hip_rad": -0.9,
+    "lift_thigh_rad": 0.55,
+    "lifted_leg": "RR",
+    "min_clearance_m": 0.08,
+    "min_outward_m": 0.04,
+    "stance_foot_lateral_b_m": 0.172,
+    "target_clearance_m": 0.2
+  },
+  "ppo": {
+    "activation": "elu",
+    "actor_hidden_dims": [
+      512,
+      256,
+      128
+    ],
+    "actor_obs_normalization": false,
+    "clip_actions": 100.0,
+    "clip_param": 0.2,
+    "critic_hidden_dims": [
+      512,
+      256,
+      128
+    ],
+    "critic_obs_normalization": true,
+    "desired_kl": 0.01,
+    "entropy_coef": 0.005,
+    "experiment_name": "mark_r9_nat_s4",
+    "gamma": 0.99,
+    "init_noise_std": 1.0,
+    "lam": 0.95,
+    "learning_rate": 0.001,
+    "max_grad_norm": 1.0,
+    "max_iterations": 7899,
+    "num_learning_epochs": 5,
+    "num_mini_batches": 4,
+    "num_steps_per_env": 24,
+    "save_interval": 100,
+    "schedule": "adaptive",
+    "use_clipped_value_loss": true,
+    "value_loss_coef": 1.0
+  },
+  "rewards": [
+    {
+      "func": "phoenix:lift_joint_track_exp",
+      "name": "lift_joint_track",
+      "params": {
+        "std": 0.15
+      },
+      "prevents": "not doing the motion; also pins that leg to the default in PRE/POST",
+      "unit": "exp kernel in [0,1] of the lifted leg's joint error vs its reference",
+      "weight": 3.0
+    },
+    {
+      "func": "phoenix:lift_clearance",
+      "name": "lift_clearance",
+      "params": {},
+      "prevents": "a 'lift' that only bends the knee and leaves the foot dragging",
+      "unit": "[0,1]: lifted foot height vs the phase target, only while it should be airborne",
+      "weight": 3.0
+    },
+    {
+      "func": "phoenix:lift_unload",
+      "name": "lift_unload",
+      "params": {
+        "force_scale_n": 40.0
+      },
+      "prevents": "keeping weight on the leg that should lift (the stage C local optimum)",
+      "unit": "[0,1]: 1 - F/40 N on the lifted foot while it should be airborne",
+      "weight": 2.0
+    },
+    {
+      "func": "phoenix:stand_pose_max",
+      "name": "stand_pose_max",
+      "params": {
+        "std_rad": 0.1
+      },
+      "prevents": "holding a stance one joint away from nominal (fails the handoff gates)",
+      "unit": "[0,1]: exp(-(max_j |q - q_default| / 0.10 rad)^2) in PRE and POST only",
+      "weight": 3.0
+    },
+    {
+      "func": "phoenix:contact_match",
+      "name": "contact_match",
+      "params": {
+        "threshold": 1.0
+      },
+      "prevents": "support feet leaving the ground; lifted foot touching down mid-hold",
+      "unit": "fraction of the 4 feet whose contact state matches the desired one",
+      "weight": 3.0
+    },
+    {
+      "func": "phoenix:support_margin",
+      "name": "support_margin",
+      "params": {
+        "target_m": 0.02
+      },
+      "prevents": "lifting before the weight is over the three support feet",
+      "unit": "clip(margin / target, -1, 1) x shift weight; margin = CoM to FL-FR-RL edge, m",
+      "weight": 2.0
+    },
+    {
+      "func": "phoenix:sequence_completion",
+      "name": "completion",
+      "params": {},
+      "prevents": "the policy not caring whether the whole motion finishes",
+      "unit": "1 on the step the sequence ends cleanly (x weight x dt = +5)",
+      "weight": 250.0
+    },
+    {
+      "func": "isaac:flat_orientation_l2",
+      "name": "flat_orientation_l2",
+      "params": {},
+      "prevents": "trunk lean beyond what balance needs",
+      "unit": "projected gravity xy squared",
+      "weight": -3.0
+    },
+    {
+      "func": "phoenix:base_height_l2",
+      "name": "base_height_l2",
+      "params": {
+        "target_m": 0.32
+      },
+      "prevents": "crouching or rearing up",
+      "unit": "(z - z_nominal)^2, m^2",
+      "weight": -20.0
+    },
+    {
+      "func": "isaac:lin_vel_z_l2",
+      "name": "lin_vel_z_l2",
+      "params": {},
+      "prevents": "bobbing",
+      "unit": "(m/s)^2",
+      "weight": -2.0
+    },
+    {
+      "func": "isaac:ang_vel_xy_l2",
+      "name": "ang_vel_xy_l2",
+      "params": {},
+      "prevents": "wobble",
+      "unit": "(rad/s)^2",
+      "weight": -0.2
+    },
+    {
+      "func": "phoenix:planar_vel_l2",
+      "name": "planar_vel_l2",
+      "params": {},
+      "prevents": "walking or turning away instead of marking in place",
+      "unit": "(m/s)^2 base vx, vy + 0.2 x (rad/s)^2 yaw rate",
+      "weight": -1.0
+    },
+    {
+      "func": "isaac:feet_slide",
+      "name": "feet_slide",
+      "params": {},
+      "prevents": "support-foot slip",
+      "unit": "m/s planar speed of feet in contact",
+      "weight": -1.0
+    },
+    {
+      "func": "phoenix:touchdown_speed_l2",
+      "name": "touchdown_speed",
+      "params": {
+        "height_m": 0.04
+      },
+      "prevents": "slamming the leg back down",
+      "unit": "(m/s)^2 lifted-foot vertical speed while within 4 cm of the ground",
+      "weight": -2.0
+    },
+    {
+      "func": "phoenix:stand_quiet_excess",
+      "name": "stand_quiet_excess",
+      "params": {
+        "clip": 2.0,
+        "dq_rad_s": 0.5,
+        "gyro_rad_s": 0.15,
+        "q_err_rad": 0.1
+      },
+      "prevents": "a restless or crooked stance that fails the Phase 0 check and recovery window",
+      "unit": "sum relu(x / bound - 1) clipped at 2, x = max|q - q0|, max|dq|, |gyro|, PRE/POST only",
+      "weight": -2.0
+    },
+    {
+      "func": "phoenix:stand_pose_l1",
+      "name": "stand_pose_l1",
+      "params": {},
+      "prevents": "not returning to the normal stance after the motion",
+      "unit": "rad, sum |q - q_default| in PRE and POST only",
+      "weight": -0.5
+    },
+    {
+      "func": "isaac:joint_torques_l2",
+      "name": "joint_torques_l2",
+      "params": {},
+      "prevents": "effort",
+      "unit": "(N m)^2",
+      "weight": -0.001
+    },
+    {
+      "func": "isaac:joint_acc_l2",
+      "name": "joint_acc_l2",
+      "params": {},
+      "prevents": "jerk",
+      "unit": "(rad/s^2)^2",
+      "weight": -2.5e-07
+    },
+    {
+      "func": "isaac:joint_vel_l2",
+      "name": "joint_vel_l2",
+      "params": {},
+      "prevents": "fast joint motion",
+      "unit": "(rad/s)^2",
+      "weight": -0.001
+    },
+    {
+      "func": "isaac:action_rate_l2",
+      "name": "action_rate_l2",
+      "params": {},
+      "prevents": "chatter",
+      "unit": "action delta^2",
+      "weight": -0.01
+    },
+    {
+      "func": "isaac:action_l2",
+      "name": "action_l2",
+      "params": {},
+      "prevents": "slow mean-action drift (2026-09-25 walk collapse)",
+      "unit": "raw action^2",
+      "weight": -0.005
+    },
+    {
+      "func": "isaac:joint_pos_limits",
+      "name": "joint_pos_limits",
+      "params": {},
+      "prevents": "riding the joint stops",
+      "unit": "rad beyond soft limits",
+      "weight": -10.0
+    },
+    {
+      "func": "phoenix:torque_limit_excess",
+      "name": "torque_limit_margin",
+      "params": {},
+      "prevents": "torque saturation",
+      "unit": "N m above 90% of the motor limit, summed",
+      "weight": -2.0
+    },
+    {
+      "func": "isaac:undesired_contacts",
+      "name": "undesired_contacts",
+      "params": {},
+      "prevents": "kneeling",
+      "unit": "count of hip/thigh bodies with contact > 1 N",
+      "weight": -1.0
+    },
+    {
+      "func": "isaac:is_terminated",
+      "name": "termination",
+      "params": {},
+      "prevents": "falling",
+      "unit": "1 on a non-timeout termination (x dt = -4)",
+      "weight": -200.0
+    },
+    {
+      "func": "phoenix:base_roll_l2",
+      "name": "base_roll_l2",
+      "params": {},
+      "prevents": "leaning the trunk sideways onto the support legs (2026-11-04: +5..+8 deg)",
+      "unit": "projected gravity y squared (roll only)",
+      "weight": -40.0
+    },
+    {
+      "func": "phoenix:support_hip_l2",
+      "name": "support_hip_l2",
+      "params": {},
+      "prevents": "a support leg tucking under the body (2026-11-04: RL hip -0.64 rad)",
+      "unit": "rad^2, sum over the 3 support hips of (q - q_default)^2 x shift weight",
+      "weight": -2.0
+    }
+  ],
+  "schema": "phoenix-mark-spec/v1",
+  "seed": 4,
+  "success": {
+    "lift_hold_fraction": 0.8,
+    "min_clearance_m": 0.08,
+    "min_outward_m": 0.04,
+    "min_support_margin_m": 0.02,
+    "recovery_max_q_err_rad": 0.15,
+    "recovery_max_speed_m_s": 0.1,
+    "recovery_max_tilt_rad": 0.1,
+    "recovery_settle_s": 0.5,
+    "recovery_window_s": 1.0,
+    "shift_margin_fraction": 0.8,
+    "stand_check_max_dq_rad_s": 1.0,
+    "stand_check_max_gyro_rad_s": 0.3,
+    "stand_check_max_q_err_rad": 0.2,
+    "stand_check_max_tilt_rad": 0.15,
+    "stand_check_ticks": 25,
+    "support_contact_fraction": 0.95
+  },
+  "task_id": "Phoenix-Mark-Flat-Go2-v0",
+  "terminations": {
+    "max_joint_vel": 100.0,
+    "max_root_lin_vel": 50.0,
+    "min_base_height_m": 0.16,
+    "tilt_limit_rad": 0.8,
+    "trunk_contact_threshold_n": 1.0
+  },
+  "timing": {
+    "episode_length_s": 16.0,
+    "hold_s": [
+      2.0,
+      3.0
+    ],
+    "lower_s": 1.0,
+    "min_post_s": 4.0,
+    "pre_s": [
+      3.0,
+      5.0
+    ],
+    "raise_s": 1.0,
+    "recover_s": 1.0,
+    "shift_s": 1.0
+  },
+  "walk_obs_schema": "phoenix-velocity-obs/v2",
+  "warm_start": {
+    "checkpoint": null,
+    "critic_warmup_iterations": 50,
+    "std": 0.4
+  }
+}

@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "go2-phoenix: Closed-Loop Sim-Real Learning for Unitree GO2"
+title: "go2-phoenix: learned motor skills for the Unitree GO2"
 message: "If you use this software, please cite it as below."
 type: software
 authors:
@@ -9,8 +9,8 @@ authors:
     orcid: ""
 repository-code: "https://github.com/yusufdxb/go2-phoenix"
 license: MIT
-version: 0.1.0
-date-released: 2026-04-13
+version: 1.0.0-rc1
+date-released: 2026-12-23
 keywords:
   - robotics
   - quadruped
