@@ -84,3 +84,14 @@ docs/adapt_load_debug.md
 # training artifacts / scratch
 checkpoints/
 FIXLIST.md
+
+MUJOCO_LOG.TXT
+
+# Downloaded by `phoenix fetch`
+assets/mujoco/
+
+# Policy weights are release assets, never part of the repository
+*.onnx
+*.onnx.data
+*.pt
+*.pth

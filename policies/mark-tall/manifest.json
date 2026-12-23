@@ -1,0 +1,154 @@
+{
+  "schema": "phoenix-mark-deploy-manifest/v1",
+  "checkpoint": "tall_mark_r3/model_16895.pt",
+  "checkpoint_iter": 16895,
+  "checkpoint_sha256": "c48039fdd40af5db81c4e8f3728f75ca006e7c20aa47be5f1b028d48a01257ab",
+  "spec_sha256": "06cc3f8b2a79dee46d21859a31ed7e23ce5d9d9e636728680db70590924f0606",
+  "onnx": "policy.onnx",
+  "onnx_sha256": "1a683e2567a3400e582f0bb0e81944e69f4e545e41534fe3b791ece403085d09",
+  "onnx_opset": 17,
+  "input": {
+    "name": "obs",
+    "dim": 58
+  },
+  "output": {
+    "name": "action",
+    "dim": 12,
+    "meaning": "raw mean action; target = default + 0.25 * clip(a, +-100)"
+  },
+  "contract": {
+    "schema": "phoenix-mark-deploy/v1",
+    "obs_dim": 58,
+    "walk_obs_dim": 45,
+    "walk_obs_schema": "phoenix-velocity-obs/v2",
+    "mark_obs_schema": "phoenix-mark-obs/v1",
+    "phase_dim": 13,
+    "phase_layout": [
+      "onehot_PRE",
+      "onehot_SHIFT",
+      "onehot_RAISE",
+      "onehot_HOLD",
+      "onehot_LOWER",
+      "onehot_RECOVER",
+      "onehot_POST",
+      "progress",
+      "lift_ref_minus_default_hip",
+      "lift_ref_minus_default_thigh",
+      "lift_ref_minus_default_calf",
+      "airborne",
+      "shift_weight"
+    ],
+    "joint_order": [
+      "FL_hip_joint",
+      "FR_hip_joint",
+      "RL_hip_joint",
+      "RR_hip_joint",
+      "FL_thigh_joint",
+      "FR_thigh_joint",
+      "RL_thigh_joint",
+      "RR_thigh_joint",
+      "FL_calf_joint",
+      "FR_calf_joint",
+      "RL_calf_joint",
+      "RR_calf_joint"
+    ],
+    "default_joint_pos": [
+      0.1,
+      -0.1,
+      0.1,
+      -0.1,
+      0.67,
+      0.67,
+      0.67,
+      0.67,
+      -1.3,
+      -1.3,
+      -1.3,
+      -1.3
+    ],
+    "action_dim": 12,
+    "action_scale": 0.25,
+    "action_clip": 100.0,
+    "policy_gains": {
+      "kp": 25.0,
+      "kd": 0.5
+    },
+    "stage": {
+      "shift_scale": 1.0,
+      "amplitude": 1.0,
+      "hold_s": 2.5
+    },
+    "clock": {
+      "pre_value": -1.0,
+      "unit": "seconds since the policy check passed (first sequence tick = 0)",
+      "control_hz": 50,
+      "boundary_eps_s": 1e-09,
+      "sequence_s": 6.5,
+      "min_post_s": 4.0
+    },
+    "timing": {
+      "pre_s": [
+        3.0,
+        5.0
+      ],
+      "shift_s": 1.0,
+      "raise_s": 1.0,
+      "hold_s": [
+        2.0,
+        3.0
+      ],
+      "lower_s": 1.0,
+      "recover_s": 1.0,
+      "episode_length_s": 16.0,
+      "min_post_s": 4.0
+    },
+    "pose": {
+      "lifted_leg": "RR",
+      "lift_hip_rad": -0.9,
+      "lift_thigh_rad": 0.55,
+      "lift_calf_rad": -1.8,
+      "com_shift_x_m": 0.02,
+      "com_shift_y_m": 0.05,
+      "base_roll_rad": 0.0,
+      "base_height_offset_m": 0.0,
+      "min_clearance_m": 0.08,
+      "min_outward_m": 0.04,
+      "target_clearance_m": 0.2,
+      "airborne_extent": 0.2,
+      "stance_foot_lateral_b_m": 0.1755,
+      "foot_radius_m": 0.022,
+      "stance": "tall",
+      "lifted_joint_pos": {
+        "RR_hip_joint": -0.9,
+        "RR_thigh_joint": 0.55,
+        "RR_calf_joint": -1.8
+      }
+    },
+    "entry_check": {
+      "max_q_err_rad": 0.2,
+      "max_dq_rad_s": 1.0,
+      "max_gyro_rad_s": 0.3,
+      "max_tilt_rad": 0.15,
+      "min_stance_height_m": 0.25,
+      "ticks": 25,
+      "timeout_s": 3.0,
+      "on_timeout": "REFUSE: hold the stance, never start the clock"
+    },
+    "abort": {
+      "tilt_rad": 0.8,
+      "min_stance_height_m": 0.16
+    }
+  },
+  "contract_sha256": "7e587a2e90afc0814a06b7fd789a8db7732736778151fab952445349ba2f4664",
+  "static_parity": {
+    "n_inputs": 22001,
+    "torch_vs_onnx_max_abs": 7.62939453125e-05,
+    "torch_vs_mlp_forward_max_abs": 4.57763671875e-05,
+    "onnx_batch1_vs_torch_max_abs": 3.814697265625e-05,
+    "unit_normal_inputs_torch_vs_onnx_max_abs": 2.09808349609375e-05,
+    "unit_normal_inputs_max_abs_action": 59.45526123046875,
+    "max_abs_action": 243.40809631347656
+  },
+  "export_git_head": "72fe348f06a8af55d3e54c5ca7e2bdb74c82d418",
+  "export_tree_dirty_src_scripts": false
+}

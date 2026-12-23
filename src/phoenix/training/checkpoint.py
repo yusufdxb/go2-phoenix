@@ -37,6 +37,7 @@ def load_runner_checkpoint(
     load_critic: bool = True,
     load_optimizer: bool = False,
     load_iteration: bool = False,
+    critic_reinit_ok: bool = False,
 ) -> dict[str, Any]:
     """Load a rsl_rl 3.x checkpoint into ``runner`` and log what was restored.
 
@@ -51,23 +52,34 @@ def load_runner_checkpoint(
     if not ckpt_path.exists():
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
+    # Read once up front: the critic may have a different input width than the live one (an
+    # asymmetric-critic arm that adds privileged observations), which ``load_state_dict`` rejects
+    # even with strict=False.
+    ckpt = torch.load(str(ckpt_path), weights_only=False, map_location="cpu")
+    critic_bad: list[str] = []
+    if load_critic and critic_reinit_ok and _CRITIC_KEY in ckpt:
+        critic_bad = critic_shape_mismatches(runner.alg.critic, ckpt[_CRITIC_KEY])
+
     load_cfg = {
         "actor": bool(load_actor),
-        "critic": bool(load_critic),
-        "optimizer": bool(load_optimizer),
+        "critic": bool(load_critic) and not critic_bad,
+        "optimizer": bool(load_optimizer) and not critic_bad,
         "iteration": bool(load_iteration),
     }
     runner.load(str(ckpt_path), load_cfg=load_cfg, strict=False)
-
-    # Re-read the checkpoint so we can verify what actually landed in the
-    # live modules. ``weights_only=False`` matches rsl_rl's own load call.
-    ckpt = torch.load(str(ckpt_path), weights_only=False, map_location="cpu")
+    if critic_bad and load_optimizer:
+        load_optimizer_actor_only(runner.alg, ckpt["optimizer_state_dict"])
+        load_cfg["optimizer"] = "actor-only"
+    if critic_bad:
+        load_critic = False  # not loaded, so not verified; reported below
 
     summary: dict[str, Any] = {
         "path": str(ckpt_path),
         "iter": ckpt.get("iter"),
         "load_cfg": load_cfg,
     }
+    if critic_bad:
+        summary["critic_reinit"] = critic_bad
 
     if load_actor and _ACTOR_KEY in ckpt:
         summary.update(_verify_module(runner.alg.actor, ckpt[_ACTOR_KEY], prefix="actor"))
@@ -99,6 +111,29 @@ def load_runner_checkpoint(
 
     logger.info("Checkpoint summary: %s", summary)
     return summary
+
+
+def critic_shape_mismatches(live_module: Any, ckpt_state: dict[str, Any]) -> list[str]:
+    """Keys present in both state dicts whose tensor shapes differ (critic input width change)."""
+    live = live_module.state_dict()
+    return [
+        f"{k}: ckpt{tuple(ckpt_state[k].shape)} live{tuple(live[k].shape)}"
+        for k in ckpt_state
+        if k in live and tuple(ckpt_state[k].shape) != tuple(live[k].shape)
+    ]
+
+
+def load_optimizer_actor_only(alg: Any, optimizer_state: dict[str, Any]) -> None:
+    """Restore the optimizer's state for the ACTOR parameters; the critic's restarts fresh.
+
+    rsl_rl builds one optimizer over ``chain(actor.parameters(), critic.parameters())``, so the
+    first ``n_actor`` state entries are the actor's. Adam moments for the (re-initialised)
+    critic would have the wrong shapes, so they are dropped and rebuilt lazily by Adam.
+    Param-group hyper-parameters (the adaptive learning rate) are kept.
+    """
+    n_actor = len(list(alg.actor.parameters()))
+    state = {i: v for i, v in optimizer_state["state"].items() if int(i) < n_actor}
+    alg.optimizer.load_state_dict({**optimizer_state, "state": state})
 
 
 def _verify_module(

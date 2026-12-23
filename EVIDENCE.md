@@ -1,6 +1,6 @@
 # Evidence Index
 
-Last reviewed: 2026-11-17 (A/B/C walking trial and first MARK hardware runs added; Gate 8 forward-walking criterion met on one command). This page exists so a reviewer can see, at a glance,
+Last reviewed: 2026-12-23 (MARK recomputed from telemetry; policies and benchmark released). This page exists so a reviewer can see, at a glance,
 what is **verified by reproducible artifact**, what is **inferred from
 indirect evidence**, and what is **open** in this repo. If a
 claim in the README is not listed here as Verified, treat it as Inferred or
@@ -26,8 +26,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   C: broad 0-1.6 N m). In MuJoCo replay over the identified friction family, tracking error
   falls from 0.585 (incumbent) to 0.258 (B) and 0.128 (C) on the hardware command presets;
   both pass ONNX parity and the sim2sim gate. In the frictionless environment B and C
-  overshoot the command. Reproduction needs the training implementation and the
-  model binaries, which are kept out of this repository. Evidence and limits:
+  overshoot the command. Reproduction: [docs/REPRODUCE.md](docs/REPRODUCE.md). Evidence and limits:
   [docs/evidence/2026-10-17_friction_model/](docs/evidence/2026-10-17_friction_model/README.md).
 
 - **A/B/C walking trial on the physical GO2 (2026-10-20)**: incumbent (A)
@@ -44,14 +43,22 @@ Claims with a reproducible artifact in this repo or a captured log.
   values, and no arm was fine-tuned without friction. B and C also differ in viscous friction
   range, jitter and seed. That the plan predates the walks rests on its commit date
   (2026-10-18), because it was published only after them.
-- **MARK on the physical GO2 (2026-11-05)**: three full stand-MARK runs (scripted
-  stand-up, walker hold, learned weight shift and rear-right leg lift, blend back,
-  sit), verdict GO, no falls, 0 control-loop overruns, policy step p99 under 1.8 ms.
-  Two runs used the new tall stance for the first time: 0.341 m against a 0.343 m
-  target, leg raised about 80 mm, max tilt under 5 deg (estimated from joint angles).
-  The walker-to-MARK switch still carries a joint-acceleration spike. Code and MARK
-  training are on development branches. Evidence:
-  [`docs/evidence/2026-11-05_mark_hardware/`](docs/evidence/2026-11-05_mark_hardware/README.md).
+- **MARK on the physical GO2 (2026-11-05)**: five complete runs, no falls, 0 control-loop overruns,
+  policy step p99 under 1.8 ms. The rear-right foot rose 21 to 22 cm in the short stance and 20 cm in the
+  tall one above the plane of the support feet (joint encoders; two independent computations agree within 2 mm),
+  as in MuJoCo. One run was stand, walk, stop, MARK, stand, walk, stand. The switch
+  from walking to MARK is hard: 96 to 276 rad/s2 of joint acceleration. Recomputed from published telemetry:
+  [docs/evidence/2026-11-05_mark_hardware/](docs/evidence/2026-11-05_mark_hardware/README.md). An earlier entry
+  gave a raise of about 80 mm, which the telemetry does not support.
+- **Control for the October trial, simulation (2026-12-23)**: preregistered; fine-tuning without joint friction covers
+  63 to 64 % of the distance (3 seeds), the original 61 %, with friction 91 to 108 % (5 seeds). Turning is unclear.
+  [docs/evidence/2026-12-23_friction_control/](docs/evidence/2026-12-23_friction_control/README.md)
+- **Released policies in MuJoCo (2026-12-23)**: `phoenix bench` reruns `benchmarks/v1.json` (it needs the weights, which are not published yet); it matched on
+  MuJoCo 3.5 and 3.17. Stand up, walk, stop, MARK, walk, sit completes in 39, 40 and 38 of 40 randomized episodes
+  for the three policy sets.
+- **The 0.175 rad clip of the deploy nodes on main, simulation**: no released walker walks with it, 15 of 15 cases
+  fail; all 15 walk with the torque limit of the hardware runs.
+  [docs/evidence/2026-12-23_target_clip/](docs/evidence/2026-12-23_target_clip/README.md)
 - **753 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
   (re-measured 2026-12-22 with the CI command in a clean Python 3.10
   venv with `.[dev,real]`, no torch: 753 passed, 6 skipped, 194 deselected). Coverage

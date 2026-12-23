@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
     branches: [main]
 
@@ -38,11 +38,50 @@ jobs:
       - name: Install package + test deps
         run: |
           python -m pip install --upgrade pip
-          pip install ".[dev,real]"
+          pip install -e ".[dev,real]"
       - name: Run tests
         env:
           PHOENIX_SKIP_HEAVY: "1"
         run: pytest tests -m "not sim and not ros" --cov=src/phoenix --cov-report=term-missing
+
+  simulation:
+    name: Released policies in MuJoCo (Python ${{ matrix.python }})
+    runs-on: ubuntu-22.04
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install as a new user does
+        run: |
+          pip install -e ".[play]" pytest onnx
+          python -m venv /tmp/locked
+          /tmp/locked/bin/pip install -q --require-hashes -r requirements.lock
+          /tmp/locked/bin/pip install -q --no-deps -e .
+          /tmp/locked/bin/phoenix policies
+      - name: Download the robot model and check every file
+        run: phoenix fetch --model-only && phoenix verify
+      - name: Policy weights, once they are published
+        id: weights
+        run: |
+          if phoenix fetch; then echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::policy weights are not published yet; their tests are skipped"; fi
+      - name: Whole suite, with MuJoCo
+        run: pytest tests -m "not sim and not ros"
+      - name: Evidence
+        run: |
+          python docs/evidence/2026-10-20_abc_hardware/recompute.py
+          python docs/evidence/2026-11-05_mark_hardware/recompute.py --check
+          python docs/evidence/2026-12-23_friction_control/decide.py
+      - name: Published benchmark
+        if: steps.weights.outputs.ready == 'yes'
+        run: phoenix bench
 
   ros:
     name: Faults and clock steps in real ROS 2 processes (${{ matrix.rmw }})

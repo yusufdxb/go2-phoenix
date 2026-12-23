@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoenix"
-version = "0.1.0"
-description = "Closed-loop sim-real learning for the Unitree GO2 quadruped"
+version = "1.0.0rc1"
+description = "Learned motor skills for the Unitree GO2: trained in simulation, corrected with measurements from the robot"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -36,14 +36,22 @@ classifiers = [
 # Core deps common to both; Isaac Lab supplies its own torch.
 dependencies = [
     "numpy>=1.24,<2.0",
-    "pyarrow>=14.0",
+    "pyarrow>=14.0,<26",  # 26 needs NumPy 2
     "omegaconf>=2.3",
     "pyyaml>=6.0",
     "rich>=13.0",
     "tqdm>=4.66",
 ]
 
+[project.scripts]
+phoenix = "phoenix.cli:main"
+
 [project.optional-dependencies]
+# The playground and the MuJoCo benchmark. No GPU, no ROS, no Isaac Lab.
+play = [
+    "mujoco>=3.2,<4",
+    "onnxruntime>=1.18,<2",
+]
 # Installed inside the Isaac Lab python context
 sim = [
     "torch>=2.1",
@@ -85,7 +93,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-phoenix = ["py.typed"]
+phoenix = ["py.typed", "playground/static/*", "playground/static/vendor/*"]
 
 [tool.ruff]
 line-length = 100
@@ -98,6 +106,18 @@ ignore = ["E501"]
 [tool.black]
 line-length = 100
 target-version = ["py310"]
+# Kept byte-identical to the code that ran on the robot (policies/hardware_code.json) or that trained
+# the released policies. Formatting them would end that.
+extend-exclude = '''
+(
+  ^/src/phoenix/(mark|velocity|physics)/
+  | ^/src/phoenix/sim2sim/(?!plant\.py)
+  | ^/src/phoenix/sim2real/(go2_model|leg_odometry|stance_height|handover|fix_stand|sit_policy|observation_v2)\.py
+  | ^/src/phoenix/sim_env/(delayed_dc_motor|rate_limit|rate_limited_action)\.py
+  | ^/src/phoenix/sim_app_exit\.py
+  | ^/tests/test_(mark_|velocity_|sim2sim_|mujoco_|fix_stand|sit_policy|pose_contract|stance_height|go2_model|joint_friction)
+)
+'''
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

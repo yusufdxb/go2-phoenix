@@ -1,0 +1,57 @@
+{
+ "mode": "stand-mark",
+ "stop_at": "full",
+ "phase_log": [
+  [
+   0,
+   "STAND"
+  ],
+  [
+   50,
+   "WALK"
+  ],
+  [
+   51,
+   "STOPPING"
+  ],
+  [
+   101,
+   "SETTLE_GATE"
+  ],
+  [
+   126,
+   "MARK"
+  ],
+  [
+   727,
+   "RESUME_BLEND"
+  ],
+  [
+   742,
+   "POST_STAND"
+  ],
+  [
+   767,
+   "DONE"
+  ]
+ ],
+ "mark_done": true,
+ "walked_again": false,
+ "final_phase": "DONE",
+ "abort_reason": "authority_window_complete:DONE",
+ "max_abs_cmd": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "step_latency_ms": {
+  "p50": 1.521,
+  "p99": 1.656,
+  "max": 1.778
+ },
+ "loop_overruns": 0,
+ "ticks": 906,
+ "utc": "2026-11-05T00:14:17.497407Z",
+ "deploy_commit": "6309e7127318925197b949e096e542d6028b792f",
+ "walker_onnx_sha256": "6d36796f857a490b3d446492581aa1952fa9afdb689bef88b09410db10512c32"
+}

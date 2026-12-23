@@ -2,12 +2,8 @@
 
 **Simulation only.** The hardware A/B/C comparison ran on 2026-10-20; results are in [`../2026-10-20_abc_hardware/`](../2026-10-20_abc_hardware/README.md).
 
-**Reproduction status: not currently possible from this repository.** The training
-implementation (the joint-friction actuator model, the training and evaluation drivers) is on
-an unpublished development branch, and the model binaries (training checkpoints and ONNX
-exports) are not publicly available. This directory documents the configurations, seeds,
-hashes and results so the claims can be checked against those artifacts once they are
-released; it does not let a reader retrain or re-run the evaluation.
+**Reproduction:** since 2026-12-23 the training code and the three configurations are in this repository
+([how](../../REPRODUCE.md)). The weights are not published yet.
 
 The first walking commands on the GO2 under-tracked (about 60 % of the forward distance and
 20 % of the commanded turn). An active breakaway probe on the robot measured joint static
@@ -80,11 +76,9 @@ pass the sim-to-sim gate v3 (`candidates/*/export/sim2sim_gate/gate_report.json`
 
 ## Artifacts and hashes
 
-`SHA256SUMS` lists the B and C training checkpoints and all three ONNX exports. The binaries
-are not in this repository and not publicly available; they are archived by the author and
-match these hashes (also recorded in each `phoenix_manifest.json`). A release of the ONNX
-exports is pending a review of the redistribution terms of the simulation assets used in
-training.
+`SHA256SUMS` lists the B and C training checkpoints and all three ONNX exports. The three policies are
+[`walk-a`, `walk-b` and `walk-c`](../../../policies/README.md). The TorchScript file of A listed
+here is a later export of the same checkpoint than the one on the robot; the ONNX files are identical.
 
 ## Provenance
 

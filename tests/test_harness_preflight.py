@@ -16,6 +16,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "harness_preflight.sh"
 
@@ -26,6 +28,7 @@ def test_script_exists_and_executable():
     assert st.st_mode & 0o111
 
 
+@pytest.mark.skipif(shutil.which("rsync") is None, reason="the script needs rsync")
 def test_mock_runs_to_completion(tmp_path):
     """Build a tiny tmp 'repo' with just the script + a trivial passing test
     and run preflight --mock there. Avoids the recursion of running pytest on

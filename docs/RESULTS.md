@@ -71,7 +71,7 @@ Three on-screen texts need correcting:
 
 Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balanced order. Distances are by tape, which resolves about 1.3 cm, or 1.1 % of 1.20 m. B and C each differ from A with exact permutation p = 0.029, the smallest value four against four can give. [Protocol, every reading, deviations](evidence/2026-10-20_abc_hardware/README.md).
 
-**Not shown:** that friction is what made the difference. B and C had 1,000 more training iterations than A, and the control arm, the same fine-tuning without friction, was not run. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
+**Not shown on the robot:** that friction is what made the difference. B and C had 1,000 more training iterations than A. The control, the same fine-tuning without friction, was run in simulation on 2026-12-23 and [stays at the level of A](evidence/2026-12-23_friction_control/README.md); it has not been on the robot. Also not shown: turns, other speeds or other floors with B and C. One robot, one floor, one day. The deploy code now on `main` has not run on the robot.
 
 <img src="evidence/2026-10-20_abc_hardware/compare/forward.png" alt="Distance walked as a fraction of the command for all 12 walks. By tape: policy A at about 0.68, B at about 0.99, C at about 1.03. Leg odometry reads lower for every policy." width="560">
 
@@ -101,4 +101,4 @@ A loop from recorded failures back into training is written and unit-tested, but
 - **Starting needs care.** Starting the bridge is not safe while another controller is active, and the robot must be supported at every start.
 - **Tape readings** were relayed verbally, not photographed.
 
-Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](DEVELOPMENT.md). The walking policies cannot be rebuilt from `main`: their weights are not public, and the friction training and MuJoCo code is on the unmerged branch [`research/actuator-s2r`](https://github.com/yusufdxb/go2-phoenix/tree/research/actuator-s2r).
+Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](DEVELOPMENT.md). The training code and the MuJoCo benchmark are in this repository since 2026-12-23, the policy weights not yet: [REPRODUCE.md](REPRODUCE.md).

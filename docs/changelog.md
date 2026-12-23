@@ -2,6 +2,20 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 1.0.0-rc1, 2026-12-23: policies, playground, skills
+
+- **Seven policies documented** with configurations, hashes and limits, and the code that trained them. The weights
+  follow when their redistribution is settled.
+- `phoenix play`, `phoenix bench`, `phoenix fetch`, `phoenix verify`.
+- **Skills:** learned and scripted ones behind one interface, with explicit ownership and transitions.
+- Walking blends into MARK over 25 ticks, in simulation.
+- **The control of the October trial**, in simulation: without friction, the same extra training does not close the gap.
+- **MARK evidence corrected** and recomputable: the leg rises 20 to 22 cm, not 45 to 80 mm.
+- **Fixed before it could matter here:** the motor-gain randomizer multiplied the current gains. The stand task calls
+  it once, at startup, so nothing trained from `main` was affected. The walking task calls it at every reset, where the
+  gains would drift for as long as a run lasts. It scales the nominal gains now, as in the training of the released policies.
+- **Found, not fixed:** the 0.175 rad clip of the ROS 2 nodes stops every released walker in simulation.
+
 ## 2026-12-23: the run log no longer stops the policy node
 
 - With `--log-parquet` the policy node stood still for 0.1 to 0.3 s when it wrote its first 512 rows, 10 s into every run, while libraries were loaded. That is long enough to end control. They are loaded at the start now.
