@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -40,11 +41,20 @@ def _end(processes) -> None:
             p.wait()
 
 
-def _pauses(log: str, start: float) -> list[str]:
-    """What a node says about its own pauses (sim2real/liveness.py), from ``start`` on."""
+def _pauses(log: str, since: float, frozen_at: float | None) -> list[str]:
+    """Pauses that no test caused, from what a node says itself (sim2real/liveness.py). A node that
+    the test freezes counts until then."""
     short = re.findall(r"this node paused for ([0-9.]+) s until ([0-9.]+)", log)
+    if frozen_at is not None:
+        return [f"{s} s" for s, until in short if since <= float(until) < frozen_at]
     long = re.findall(r"this node did not run for ([0-9.]+) s", log)
-    return [f"{s} s" for s, until in short if float(until) >= start] + [f"{s} s" for s in long]
+    return [f"{s} s" for s, until in short if float(until) >= since] + [f"{s} s" for s in long]
+
+
+def _void(why: str) -> str:
+    """As a warning, so that it shows also when the test passes in the end."""
+    warnings.warn(f"void run: {why[:300]}", stacklevel=2)
+    return why
 
 
 def _program(module: str) -> list[str]:
@@ -183,23 +193,23 @@ def run(rmw, shim):
                 }
                 if observer.returncode == NOT_READY:
                     # A slow host can trip a real timeout before the scenario begins.
+                    _void(f"not ready: {errors[-250:]}")
                     why = f"{errors[-300:]} {logs}"
                     continue
                 assert observer.returncode == 0, f"{errors[-2000:]} {logs}"
                 later = (scenario.get("during") or {}).get("signals", ())
                 frozen = {n for n, _ in [*signals, *later]} | set(scenario.get("resume", ()))
                 signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
-                start = json.loads(out.splitlines()[-1])["start"]
-                stalled = {
-                    n: pauses
-                    for n in processes
-                    if n not in frozen
-                    and (pauses := _pauses(shim.with_name(f"{n}.log").read_text(), start))
-                }
+                result = json.loads(out.splitlines()[-1])
+                stalled = {}
+                for n in processes:
+                    log = shim.with_name(f"{n}.log").read_text()
+                    event = result["event"] if n in frozen else None
+                    if pauses := _pauses(log, result["since"], event):
+                        stalled[n] = pauses
                 if stalled:
                     # Nobody froze it: the host did. A node that stalls by itself does it every time.
-                    why = f"the host held up {stalled}"
-                    print("void run:", why)
+                    why = _void(f"the host held up {stalled}")
                     continue
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died} {[logs[n] for n in died]}"
@@ -207,13 +217,11 @@ def run(rmw, shim):
                 observer.kill()
                 observer.wait()
                 _end(processes.values())
-            result = json.loads(out.splitlines()[-1])
             for name, text in logs.items():  # shown by pytest if the test fails
                 print(f"--- {name}\n{text}")
             if not result["stalls"]:
                 return result["seen"]
-            why = "the host stalled the observer"
-            print("void run:", why)
+            why = _void("the host stalled the observer")
         pytest.fail(f"nothing was measured in 4 runs: {why}")
 
     return go

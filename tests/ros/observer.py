@@ -7,6 +7,7 @@ Runs in its own process with an unstepped clock. The node under test runs under
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import json
 import os
 import signal
@@ -160,6 +161,8 @@ def main(
     ready_outputs=None,
     resume=(),
     bridge=False,
+    hold_up=None,
+    patience=40.0,
 ):
     """If a ``bridge`` is under test, it gets a release and a press first, and then whatever sends
     joint targets is started. Otherwise, if a deadman node is under test, it has to report a held button before anything else is
@@ -213,7 +216,7 @@ def main(
         node.create_subscription(String, "/phoenix/bridge_state", lambda m: said.append(m.data), 10)
 
         def wait_for(text):
-            spin_until(time.monotonic() + 40.0, lambda: said and text in said[-1])
+            spin_until(time.monotonic() + patience, lambda: said and text in said[-1])
             if not said or text not in said[-1]:
                 print(f"the bridge never said {text!r}: {said[-1:]}", file=sys.stderr)
                 sys.exit(3)
@@ -231,12 +234,29 @@ def main(
         waiting = node.create_subscription(
             Bool, "/phoenix/estop", lambda m: held.append(m.data), qos
         )
-        spin_until(time.monotonic() + 40.0, lambda: len(held) >= 5 and not any(held[-5:]))
+        spin_until(time.monotonic() + patience, lambda: len(held) >= 5 and not any(held[-5:]))
         if not held or any(held[-5:]):
             print("the deadman never reported a held button", file=sys.stderr)
             sys.exit(3)
         node.destroy_subscription(waiting)
+    # From here on the nodes drive, long before the scenario begins.
+    since = time.monotonic()
+    stalls = []
+
+    def watch():
+        last = time.monotonic()
+        while True:
+            time.sleep(0.02)
+            now = time.monotonic()
+            if now - last > STALL_S:
+                stalls.append(now)
+            last = now
+
+    threading.Thread(target=watch, daemon=True).start()
     print("start the others", flush=True)
+    if hold_up and not os.path.exists(hold_up):  # for the test of the harness, once
+        open(hold_up, "w").close()
+        ctypes.PyDLL(None).usleep(150_000)  # no other thread runs either
     pids = json.loads(sys.stdin.readline())
     signals = [(pids[name], number) for name, number in signals]
 
@@ -246,7 +266,7 @@ def main(
     late = [f for f in feeds if f.name == "lowstate" and not bridge]
     feeds[:] = [f for f in feeds if f not in late]
     spin_until(
-        time.monotonic() + 40.0,
+        time.monotonic() + patience,
         lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
         and all(f.pub.get_subscription_count() >= lowstate_readers for f in late),
     )
@@ -265,7 +285,7 @@ def main(
         chain = ready_target is None or abs(last_target() - ready_target) < 0.01
         return all(len(v) > 20 for v in awaited.values()) and chain
 
-    spin_until(time.monotonic() + 40.0, lambda: all(awaited.values()) and ready())
+    spin_until(time.monotonic() + patience, lambda: all(awaited.values()) and ready())
     silent = [name for name, v in awaited.items() if len(v) <= 20]
     if not silent and not ready():
         silent = ["the policy's own target"]
@@ -273,7 +293,9 @@ def main(
         print(f"never published: {silent}", file=sys.stderr)
         sys.exit(3)
     if wait_for_motion:
-        spin_until(time.monotonic() + 40.0, lambda: seen["cmd"] and seen["cmd"][-1][1][0] >= 0.2)
+        spin_until(
+            time.monotonic() + patience, lambda: seen["cmd"] and seen["cmd"][-1][1][0] >= 0.2
+        )
         if not seen["cmd"] or seen["cmd"][-1][1][0] < 0.2:
             print("the sequence never started", file=sys.stderr)
             sys.exit(3)
@@ -282,18 +304,6 @@ def main(
     for v in (marks, *seen.values()):
         v.clear()
 
-    stalls = []
-
-    def watch():
-        last = time.monotonic()
-        while True:
-            time.sleep(0.02)
-            now = time.monotonic()
-            if now - last > STALL_S:
-                stalls.append(now)
-            last = now
-
-    threading.Thread(target=watch, daemon=True).start()
     start = time.monotonic()
     set_schedule(schedule, [(start + at, offset)])
     spin_until(start + at)
@@ -327,7 +337,7 @@ def main(
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
     relative["woken"] = woken
     relative["marks"] = [(t - start, mark) for t, mark in marks]
-    print(json.dumps({"stalls": stalls, "seen": relative, "start": start}))
+    print(json.dumps({"stalls": stalls, "seen": relative, "since": since, "event": start + at}))
 
 
 if __name__ == "__main__":

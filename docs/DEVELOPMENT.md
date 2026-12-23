@@ -51,9 +51,9 @@ pytest tests -m "not sim and not ros"
 ```
 
 753 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
+the torch path when torch is installed; 194 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-753 passed, 6 skipped, 186 deselected; the sixth skip needs
+753 passed, 6 skipped, 194 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,

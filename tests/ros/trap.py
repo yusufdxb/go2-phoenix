@@ -2,6 +2,8 @@
 
 ``trap.py start MODULE ARGS``: a slow start. The subscriptions exist and the middleware fills their
 queues, but the executor has not run yet.
+``trap.py once FILE MODULE ARGS``: a pause of 0.17 s one second after the node has settled, unless FILE
+exists, which it then creates: what a busy host does to one run and not to the next.
 ``trap.py tick MODULE ARGS``: on SIGUSR1, the process is frozen inside ``NodeLiveness.tick``, right after the clock has
 been read once.
 ``trap.py begin MODULE ARGS``: on SIGUSR1, at the start of a tick, before it is noted.
@@ -40,6 +42,19 @@ def before_the_first_tick() -> None:
         spin(node)
 
     rclpy.spin = late_spin
+
+
+def pause_once(marker: str) -> None:
+    tick = liveness.NodeLiveness.tick
+
+    def paused_tick(self):
+        settled = self.settled_ns
+        if settled and time.monotonic_ns() > settled + 1e9 and not os.path.exists(marker):
+            open(marker, "w").close()
+            time.sleep(0.17)
+        return tick(self)
+
+    liveness.NodeLiveness.tick = paused_tick
 
 
 def inside_a_tick(before: bool = False) -> None:
@@ -119,9 +134,12 @@ def on_signal(module: str, point: str) -> None:
 
 if __name__ == "__main__":
     where, name, *args = sys.argv[1:]
+    if where == "once":
+        pause_once(name)
+        name, *args = args
     if where in ("noted", "compute", "send"):
         on_signal(name, where)
-    else:
+    elif where != "once":
         {
             "start": before_the_first_tick,
             "tick": inside_a_tick,
