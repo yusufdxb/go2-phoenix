@@ -30,6 +30,11 @@ JOINTS = [
 ]
 
 
+#: The targets and the gyro change with every message, by less than any test looks at, and come back
+#: after 1000: what a node sends tells which input it was made from. See ``Feed.next``.
+STEP, CYCLE = 4e-6, 1000
+
+
 @dataclass
 class Feed:
     name: str
@@ -37,6 +42,27 @@ class Feed:
     period: float
     msg: Any
     due: float = 0.0
+    count: int = 0
+
+    def next(self):
+        """The mark of the next message, or None if this input does not change."""
+        self.count += 1
+        mark = round(self.count % CYCLE * STEP, 6)
+        if self.name == "target":
+            self.msg.data = [0.1 + mark] * 12
+        elif self.name == "imu":
+            self.msg.angular_velocity.x = mark
+        elif self.name == "lowstate":
+            self.msg.imu_state.gyroscope = [mark, 0.0, 0.0]
+            self.msg.motor_state[0].dq = mark
+        else:
+            return None
+        return mark
+
+
+def marked(names) -> str:
+    """The input that ends up in the joint targets."""
+    return next((n for n in ("target", "imu", "lowstate") if n in names), "")
 
 
 def lowstate():
@@ -85,7 +111,8 @@ RELEASED = {
     "joy": lambda: Joy(buttons=[0] * 6),
 }
 OUTPUTS = {
-    "joints": ("/joint_states", JointState, lambda m: round(m.position[0], 6)),
+    "joints": ("/joint_states", JointState, lambda m: round(m.velocity[0], 6)),
+    "imu": ("/imu/data", Imu, lambda m: round(m.angular_velocity.x, 6)),
     "cmd": ("/cmd_vel", Twist, lambda m: [m.linear.x, m.angular.z]),
     "lowcmd": ("/lowcmd_dry", LowCmd, lambda m: [m.motor_cmd[0].kp, m.motor_cmd[0].q]),
     "estop": ("/phoenix/estop", Bool, lambda m: m.data),
@@ -151,6 +178,8 @@ def main(
 
     feeds = [feed(name) for name in inputs]
     seen = {name: [] for name in outputs}
+    marks: list = []
+    source = marked(inputs)
     for name in outputs:
         topic, kind, read = OUTPUTS[name]
         node.create_subscription(
@@ -162,6 +191,9 @@ def main(
             now = time.monotonic()
             for f in feeds:
                 if now >= f.due:
+                    mark = f.next()
+                    if f.name == source:
+                        marks.append((now, mark))
                     f.pub.publish(f.msg)
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
@@ -217,7 +249,7 @@ def main(
             sys.exit(3)
     # An executor busy at the moment of the step does not stall: let it settle.
     spin_until(time.monotonic() + (0.0 if wait_for_motion else 0.5))
-    for v in seen.values():
+    for v in (marks, *seen.values()):
         v.clear()
 
     stalls = []
@@ -254,13 +286,17 @@ def main(
         for f in feeds:
             if f.name in during.get("release", ()):
                 f.msg = RELEASED[f.name]()
+    woken = None
     if resume_after is not None:
         spin_until(start + at + resume_after)
+        woken = time.monotonic() - start
         for pid in [*(pid for pid, _ in signals), *(pids[name] for name in resume)]:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGCONT)
     spin_until(start + duration)
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
+    relative["woken"] = woken
+    relative["marks"] = [(t - start, mark) for t, mark in marks]
     print(json.dumps({"stalls": stalls, "seen": relative}))
 
 

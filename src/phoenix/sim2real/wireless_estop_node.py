@@ -85,13 +85,18 @@ class WirelessEstopNode(Node):
         )
         self._pub = self.create_publisher(Bool, estop_topic, qos_out)
         # Ticks faster than it publishes, so that a message is never taken for much older.
-        self._alive_timer = SteadyTimer(self, 0.02, self._liveness.tick)
+        self._alive_timer = SteadyTimer(self, 0.02, self._note_tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
 
         self.get_logger().info(
             f"wireless_estop up: hold mask=0x{button_mask:04x} on /wirelesscontroller "
             f"to keep {estop_topic}=False; timeout={joy_timeout_s}s"
         )
+
+    def _note_tick(self) -> None:
+        self._liveness.tick()
+        if problem := self._liveness.why_not_settled():
+            self.get_logger().warn(problem)
 
     def _on_msg(self, msg: WirelessController) -> None:
         if not self._liveness.usable():

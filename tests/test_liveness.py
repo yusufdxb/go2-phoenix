@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from phoenix.sim2real import liveness
@@ -106,6 +107,55 @@ def test_nothing_is_used_until_the_node_has_ticked_steadily(stack, late_s) -> No
     assert fabric.now_ns - first <= (SETTLE_S + 0.05) * NS
 
 
+def test_a_node_that_cannot_settle_says_why(stack) -> None:
+    fabric, live = stack.fabric, NodeLiveness(0.2)
+    start, said = fabric.now_ns + round(0.25 * NS), []
+    for _ in range(40):  # 10 s of ticks 0.25 s apart: never settled
+        fabric.now_ns += round(0.25 * NS)
+        live.tick()
+        if text := live.why_not_settled():
+            said.append(((fabric.now_ns - start) / NS, text))
+    assert live.settled_ns is None and not live.usable() and live.running()
+    assert [t for t, _ in said] == [3.0, 6.0, 9.0]
+    assert "13 pauses longer than 0.20 s so far, the longest 0.25 s" in said[0][1]
+
+
+def test_a_normal_or_slow_start_says_nothing(stack) -> None:
+    fabric, live = stack.fabric, NodeLiveness(0.2)
+    fabric.now_ns += 8 * NS
+    for _ in range(500):
+        fabric.now_ns += TICK
+        live.tick()
+        assert live.why_not_settled() is None
+    assert live.usable()
+
+
+@pytest.mark.parametrize("name", ["bridge", "policy", "deadman", "remote", "state"])
+def test_every_node_logs_why_it_does_not_settle(monkeypatch, tmp_path, name, caplog) -> None:
+    stack = Stack(monkeypatch, tmp_path)
+    modules, said = stack.modules, []
+    node, tick = {
+        "bridge": lambda: (stack.bridge, stack.bridge._tick),
+        "policy": lambda: (stack.policy, stack.policy._control_step),
+        "deadman": lambda: _with(modules["deadman_joy_node"].DeadmanNode(4, 0.2, 10.0, "/e")),
+        "remote": lambda: _with(
+            modules["wireless_estop_node"].WirelessEstopNode(2, 0.2, 10.0, "/e")
+        ),
+        "state": lambda: _with(stack.lowstate_bridge),
+    }[name]()
+    quiet = lambda *_: None  # noqa: E731
+    node.get_logger = lambda: Obj(info=quiet, error=quiet, warn=said.append)
+    for _ in range(16):
+        stack.fabric.now_ns += round(0.25 * NS)
+        tick()
+    said += [r.getMessage() for r in caplog.records]
+    assert sum("pauses longer than 0.20 s" in text for text in said) == 1
+
+
+def _with(node):
+    return node, node._note_tick
+
+
 def test_a_message_is_as_old_as_it_can_be(stack) -> None:
     fabric = stack.fabric
     live = _settled(fabric)
@@ -194,6 +244,42 @@ def test_bridge_does_not_send_a_target_it_prepared_before_a_freeze(stack, monkey
     assert len(stack.lowcmd) == before and bridge._estop_latched
 
 
+def _frozen_bridge(stack) -> tuple[list, np.ndarray]:
+    """The bridge after 2 s, alone with its next ticks. Returns what it sends, and the old posture."""
+    sent: list = []
+    stack.fabric.subs["/lowcmd"].append(
+        ("probe", lambda m: sent.append([m.motor_cmd[i].q for i in range(12)]))
+    )
+    before = stack.bridge._last_measured_unitree.copy()
+    stack.fabric.now_ns += 2 * NS
+    return sent, before
+
+
+def test_the_first_hold_after_a_freeze_uses_the_present_posture(stack) -> None:
+    sent, before = _frozen_bridge(stack)
+    stack.bridge._tick()
+    old, new = stack.msg["LowState"](), stack.msg["LowState"]()
+    for i in range(12):
+        old.motor_state[i].q, new.motor_state[i].q = float(before[i]), float(before[i]) + 0.5
+    stack.bridge._on_lowstate(old)  # it had waited in the queue
+    stack.fabric.now_ns += TICK
+    stack.bridge._tick()
+    assert sent == []
+    stack.bridge._on_lowstate(new)
+    stack.fabric.now_ns += TICK
+    stack.bridge._tick()
+    assert len(sent) == 1 and np.allclose(sent[0], before + 0.5, atol=1e-5)
+
+
+def test_without_a_robot_state_the_hold_comes_after_five_ticks(stack) -> None:
+    sent, before = _frozen_bridge(stack)
+    for tick in range(8):
+        stack.bridge._tick()
+        assert len(sent) == max(0, tick - 4)
+        stack.fabric.now_ns += TICK
+    assert np.allclose(sent, before)
+
+
 def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:
     """Shorter than the limit: no latch, but the target is not taken for new either."""
     bridge = stack.bridge
@@ -203,6 +289,52 @@ def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:
     stack.fabric.now_ns += round(0.15 * NS)
     bridge._on_cmd(_target(stack))
     assert not bridge._estop_latched and bridge._last_cmd_time_ns <= ticked
+
+
+def test_one_target_after_a_gap_is_not_followed(stack) -> None:
+    fabric, bridge = stack.fabric, stack.bridge
+    fabric.dead.add("phoenix_policy_node")
+    fabric.run_for(1.0)
+    start = len(stack.lowcmd)
+    bridge._on_cmd(_target(stack))
+    fabric.run_for(0.5)
+    assert not bridge._estop_latched
+    assert max(d for _, d in stack.lowcmd[start:]) < 0.02
+    start = len(stack.lowcmd)
+    fabric.every(50, lambda: bridge._on_cmd(_target(stack)), "source")
+    fabric.run_for(0.1)
+    assert max(d for _, d in stack.lowcmd[start:]) > 0.05  # a flow of them is
+
+
+@pytest.mark.parametrize("who", ["phoenix_policy_node", "phoenix_lowcmd_bridge"])
+def test_control_returns_by_itself_after_a_stall_below_the_limit(
+    monkeypatch, tmp_path, who
+) -> None:
+    """Hold for old targets is not latched. When targets flow again the bridge follows them at once,
+    from hold and without a stand-up. Documented in docs/DEVELOPMENT.md; a change of this has to be
+    a decision."""
+    held, latched = 0, 0
+    for phase in range(0, 20, 2):
+        (tmp_path / str(phase)).mkdir()
+        with monkeypatch.context() as m:
+            stack = Stack(m, tmp_path / str(phase))
+            fabric, gains = stack.fabric, []
+            fabric.subs["/lowcmd"].append(
+                ("probe", lambda msg, g=gains: g.append(msg.motor_cmd[0].kp))
+            )
+            fabric.run_for(2.0 + phase / 1000)
+            assert gains[-1] == 25.0
+            gains.clear()
+            fabric.paused.add(who)
+            fabric.run_for(0.16)
+            fabric.paused.clear()
+            fabric.run_for(1.0)
+            latched += stack.bridge._estop_latched
+            held += 20.0 in gains
+            assert set(gains) <= {20.0, 25.0}  # never another gain: there is no stand-up
+            assert gains[-1] == (20.0 if stack.bridge._estop_latched else 25.0)
+    print(who, "held:", held, "latched:", latched, "of 10")
+    assert latched < 10
 
 
 def test_bridge_uses_the_shorter_of_its_two_timeouts(stack) -> None:
@@ -250,6 +382,24 @@ def test_policy_latches_and_sends_nothing(stack, first) -> None:
     assert policy._abort_reason == "node_frozen"
     stack.fabric.run_for(1.0)
     assert sent == []
+
+
+def test_policy_that_aborts_after_a_freeze_sends_no_default_pose(stack) -> None:
+    """Frozen after the check at the start of the step: every sensor then looks stale."""
+    policy, sent = stack.policy, []
+    stack.fabric.subs[stack.cfg["topics"]["joint_command"]].append(("probe", sent.append))
+    check, calls = policy._still_running, []
+
+    def check_then_freeze():
+        running = check()
+        if not calls:
+            stack.fabric.now_ns += 2 * NS
+        calls.append(running)
+        return running
+
+    policy._still_running = check_then_freeze
+    policy._control_step()
+    assert calls[0] and policy._estopped and sent == []
 
 
 def test_policy_does_not_send_a_target_it_computed_before_a_freeze(stack) -> None:
@@ -314,3 +464,34 @@ def test_player_sends_zero_if_frozen_while_preparing_a_command(stack) -> None:
     node.tick()
     assert [v for _, v in stack.sent[before:]] == [(0.0, 0.0, 0.0)]
     assert runner.outcome == "runner_stalled"
+
+
+# ------------------------------------------------------------------- policy aborts
+
+
+ABORTS = {
+    "sensor stale": lambda s: setattr(s, "robot_alive", False),
+    "deadman lost": lambda s: setattr(s, "deadman_alive", False),
+    "released": lambda s: setattr(s, "deadman_held", False),
+    "attitude": lambda s: setattr(s, "tilt", 1.2),
+    "second /cmd_vel": lambda s: s.fabric.pubs["/cmd_vel"].extend(["one", "two"]),
+    "not a number": lambda s: s.q.__setitem__(0, float("nan")),
+    "runtime": lambda s: setattr(s.policy, "max_runtime", 0.0),
+    "shutdown": lambda s: (s.policy.shutdown(), s.fabric.dead.add("phoenix_policy_node")),
+}
+
+
+@pytest.mark.parametrize("why", ABORTS)
+def test_an_abort_sends_no_target(stack, why) -> None:
+    """Not even one: after an old target from a stall it would be the second in a row."""
+    sent = []
+    topic = stack.cfg["topics"]["joint_command"]
+    default = [float(v) for v in stack.policy.default_q]
+    stack.fabric.subs[topic].append(("probe", lambda m: sent.append(list(m.data))))
+    ABORTS[why](stack)
+    stack.fabric.run_for(2.0)
+    assert stack.policy._estopped or why == "shutdown"
+    assert not any(target == default for target in sent)
+    stopped = len(sent)
+    stack.fabric.run_for(1.0)
+    assert len(sent) == stopped

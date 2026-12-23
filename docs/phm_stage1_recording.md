@@ -134,12 +134,16 @@ the policy node, and the bridge's clip and hold. New:
 - It refuses to start without `--live`, today's date, a named remote holder, the taped floor, a preflight of this boot under
   30 minutes old and of the same deploy config, and the registered sequence.
 
-**A stop is not instant.** Losing the remote takes up to 0.66 s to reach the motors, and 2.1 s in the calculated worst case:
+**A stop is not instant.** Losing the remote takes up to about 0.7 s to reach the motors (0.66 s until the deadman node says stop), and 2.1 s in the calculated worst case:
 [table](DEVELOPMENT.md#how-long-the-motors-can-follow-a-dead-source).
+
+**Every start of the bridge takes the motors.** No other controller may be active and the robot must be supported, at every recording:
+[before every start](DEVELOPMENT.md#before-every-start-of-the-motor-bridge).
 
 **Nothing here catches a frozen bridge.** The motors then keep its last command, whatever the player, the policy node and the deadman do.
 Only the robot's own remote is left, which is one more reason to hold it throughout. If the bridge runs again after more than 0.2 s, it latches
-hold.
+hold; a pause of 0.165 s can be enough. One command from before the freeze can still get out first
+([details](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)).
 
 If the player is killed with SIGKILL, the policy is fed zero after 0.5 s; a new policy run would then not require a release first.
 

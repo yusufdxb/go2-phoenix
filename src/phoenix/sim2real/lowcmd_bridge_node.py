@@ -10,9 +10,15 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Dry-run by default.** Without ``--live``, publishes to ``/lowcmd_dry``
   only. No motors move. ``--live`` must be passed explicitly per run; there
   is no config toggle and no env var.
+* **Before every start: no other controller active, robot supported.** Not only after a
+  latch. The bridge takes the motors by itself: without a deadman it sends hold at
+  ``hold_kp`` about 1.3 s after its start, and a "stop" from the deadman makes it send hold
+  at once. If the previous controller has already let go, nothing commands the motors until
+  then. If it has not, two controllers command them.
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
-  silent. If LowState stops for longer than ``watchdog_s``, it latches hold: targets
-  must not be clipped around an old posture.
+  silent. If LowState is older than ``watchdog_s``, it latches hold: targets must not be
+  clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
+  pause of about 0.16 s can be enough, also of the bridge itself with every source alive.
 * **Starts slowly on purpose.** For the first 0.5 s it takes no target and no "held" and
   sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
@@ -22,7 +28,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
   ``watchdog_s`` seconds (default 0.2 s = 2×5 control periods at 50 Hz),
   the bridge holds the last measured joint positions with softer gains
   (``hold_kp``, ``hold_kd``) so the robot doesn't collapse when the policy
-  stops or is estopped.
+  stops or is estopped. After such a gap it follows from the second target on: a policy
+  node that was frozen while sending gets one old target out when it wakes.
 * **Respects /phoenix/estop.** If the estop publisher goes True, the bridge
   immediately switches to hold-current regardless of policy output. The
   policy node itself also enforces this, but the bridge double-checks
@@ -38,7 +45,11 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and the
   motors are left with its last command. Only the robot's own remote is left then. When it
   runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
-  targets and deadman alike, says nothing about now.
+  targets and deadman alike, says nothing about now. If it froze while sending, that one
+  command still gets out first: decided before the freeze, at ``kp``, clipped around the
+  posture of that time. Hold follows as soon as the present posture has been read, or at the
+  sixth tick with the old one, about 0.1 s later. Until then the bridge sends nothing, also
+  if a stop arrives: the motors have whatever command they had.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given
@@ -53,7 +64,7 @@ Usage on the Jetson::
     # Verify /lowcmd_dry is publishing with sane values, joints permuted
     # correctly vs a known Phoenix command, and CRC is non-zero.
     #
-    # Once that passes, go live:
+    # Once that passes, go live. No other controller active, robot supported:
     python3 -m phoenix.sim2real.lowcmd_bridge_node --live
 """
 
@@ -94,6 +105,8 @@ from phoenix.sim2real.steady_timer import SteadyTimer
 
 #: How often the ROS graph is checked for a second writer.
 CONTENTION_CHECK_S = 0.2
+#: How long after a freeze the bridge waits for a present posture before it holds the old one.
+WAKING_TICKS = 5
 
 
 @dataclass
@@ -130,8 +143,11 @@ class LowCmdBridge(Node):
 
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
+        self._targets_flow = False  # more than one since the last gap
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
+        self._states_since_waking = 0
+        self._ticks_since_waking = 0
         self._estop_latched: bool = False
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
@@ -209,6 +225,9 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(arr)):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
+        # A policy node that was frozen while sending gets that one old target out when it wakes,
+        # and nothing after it. So one target after a gap is not followed yet.
+        self._targets_flow = not self._targets_had_stopped()
         self._last_cmd_phoenix = arr
         self._last_cmd_time_ns = self._liveness.arrival_ns()
 
@@ -221,6 +240,8 @@ class LowCmdBridge(Node):
             return
         self._last_measured_unitree = q
         self._last_state_ns = self._liveness.arrival_ns()
+        if self._liveness.away_s is not None:
+            self._states_since_waking += 1
 
     def _on_estop(self, msg: Bool) -> None:
         self._still_running()
@@ -237,8 +258,10 @@ class LowCmdBridge(Node):
     # --- tick ---------------------------------------------------------------
 
     def _tick(self) -> None:
-        self._still_running()
         self._liveness.tick()
+        self._still_running()
+        if problem := self._liveness.why_not_settled():
+            self.get_logger().warn(problem)
         if self._last_measured_unitree is None:
             # Haven't observed any LowState yet — stay silent.
             return
@@ -277,7 +300,14 @@ class LowCmdBridge(Node):
             self.get_logger().error("bridge latching to hold: stale /lowstate")
             self._estop_latched = True
 
-        use_hold = self._estop_latched or self._is_command_stale(now_ns)
+        if self._liveness.away_s is not None and self._ticks_since_waking < WAKING_TICKS:
+            # The posture may still be the one from before the freeze, and the robot elsewhere by
+            # now. The first message in the queue can be as old, so the second one counts.
+            self._ticks_since_waking += 1
+            if self._states_since_waking < 2:
+                return
+
+        use_hold = self._estop_latched or self._is_command_stale(now_ns) or not self._targets_flow
         if use_hold or self._last_cmd_phoenix is None:
             target_unitree = self._last_measured_unitree.copy()
             kp, kd = self._cfg.hold_kp, self._cfg.hold_kd
@@ -319,6 +349,9 @@ class LowCmdBridge(Node):
                     f"bridge latching to hold: second or replaced publisher on {topic}"
                 )
                 self._estop_latched = True
+
+    def _targets_had_stopped(self) -> bool:
+        return self._is_command_stale(time.monotonic_ns())
 
     def _is_command_stale(self, now_ns: int) -> bool:
         return sensor_is_stale(
