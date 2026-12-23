@@ -81,12 +81,18 @@ def on_signal(module: str, point: str) -> None:
 
         return wrapped
 
+    names = {
+        "lowcmd_bridge_node": "LowCmdBridge",
+        "ros2_policy_node": "_PhoenixPolicyNode",
+        "deadman_joy_node": "DeadmanNode",
+        "wireless_estop_node": "WirelessEstopNode",
+    }
     bridge = module == "lowcmd_bridge_node"
     node = importlib.import_module(f"phoenix.sim2real.{module}")
     if bridge and point == "compute":
         node.compute_crc = freezing(node.compute_crc)
         return
-    cls = node.LowCmdBridge if bridge else node._PhoenixPolicyNode
+    cls = getattr(node, names[module])
     init = cls.__init__
 
     def trapped_init(self, *args, **kwargs):
@@ -105,7 +111,7 @@ def on_signal(module: str, point: str) -> None:
         elif point == "compute":
             self._clip_to_limits = freezing(self._clip_to_limits)
         else:
-            publisher = self._pub if bridge else self.cmd_pub
+            publisher = self.cmd_pub if module == "ros2_policy_node" else self._pub
             publisher.publish = freezing(publisher.publish)
 
     cls.__init__ = trapped_init

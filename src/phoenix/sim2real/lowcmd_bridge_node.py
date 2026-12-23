@@ -47,8 +47,9 @@ Safety posture (this is a hardware-actuation node — read carefully):
   runs again after more than ``watchdog_s``, it latches hold: whatever queued up meanwhile,
   targets and deadman alike, says nothing about now. If it froze while sending, that one
   command still gets out first: decided before the freeze, at ``kp``, clipped around the
-  posture of that time. Hold follows as soon as the present posture has been read, at the
-  latest after 0.1 s.
+  posture of that time. Hold follows as soon as the present posture has been read, or at the
+  sixth tick with the old one, about 0.1 s later. Until then the bridge sends nothing, also
+  if a stop arrives: the motors have whatever command they had.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given

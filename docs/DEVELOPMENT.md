@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-529 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 172 are marked `sim`/`ros` and deselected
+531 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 184 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-529 passed, 6 skipped, 172 deselected; the sixth skip needs
+531 passed, 6 skipped, 184 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -94,8 +94,10 @@ falls silent, each until it is restarted (`sim2real/liveness.py`). While the bri
 nothing in this repository catches that.
 
 **One old message can still get out when a frozen node wakes**: the one it was sending when it froze. No check inside the process can call it
-back. At most one per freeze and topic, decided before the freeze, and the first message out. How long it takes after waking has no bound: up to
-56 ms were measured on a loaded desktop. How often it happens at a random moment, measured twice with different programs:
+back. **After a freeze longer than the node's limit** there was at most one per topic, decided before the freeze, and the first message out: 0 second messages in 6320 freezes, which
+excludes a rate above about 0.05 %. How long it takes after waking has no bound: up to 56 ms were measured on a loaded desktop. If the node is frozen again within a fraction of a
+millisecond, the same message leaves only after the second freeze (7 of 40 when provoked), as old as both together. That may be what the review saw once, an old target 4 s after waking;
+its cause was not established. How often it happens at a random moment, measured twice with different programs:
 
 | Old messages per freeze | Bridge, FastDDS | Bridge, CycloneDDS | Policy node, FastDDS | Policy node, CycloneDDS |
 |---|---|---|---|---|
@@ -105,8 +107,9 @@ back. At most one per freeze and topic, decided before the freeze, and the first
 For the robot that means:
 
 - **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
-  freeze, not of the present one. Then hold at kp 20. The bridge waits with it until it has read the present posture, for 0.1 s at most; before, the
-  first one or two hold commands targeted the posture from before the freeze, without a clip. If `/lowstate` is gone, it still does after 0.1 s.
+  freeze, not of the present one. Then hold at kp 20, once the bridge has read the present posture. It waits for that for five ticks. **During the wait it sends nothing, also if a stop
+  arrives:** the motors have whatever command they had. If `/lowstate` is gone, hold comes with the sixth tick and targets the posture from before the freeze, unclipped. In the review that was after
+  about 94 ms, 111 ms at most.
 - **From the policy node:** one target, which the bridge does not follow. After a gap it follows from the second target on; before
   that, one old target drove the motors for 0.16 to 0.18 s. **An abort sends no target either**: a node that stalled for 0.17 to 0.215 s in the middle
   of sending sent the old target and then the default pose, two in a row, and the bridge drove for 0.16 to 0.18 s.

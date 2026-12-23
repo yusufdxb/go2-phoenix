@@ -50,20 +50,22 @@ def timeline(seen, name):
 def made_from(seen, value):
     """When the input was sent that this message was made from (observer.Feed.next)."""
     value = value[1] if isinstance(value, list) else value
-    return min((abs(value - 0.1 - mark), t) for t, mark in seen["marks"])[1]
+    base = 0.1 if value > 0.05 else 0.0  # joint targets; the state bridge passes the mark on
+    return min((abs(value - base - mark), t) for t, mark in seen["marks"])[1]
 
 
 def after_waking(seen, name, frozen_s=FROZEN_S):
     """What came out after the freeze, without the one message that was already being sent.
 
     That may only be the very first one, and its content has to come from an input from before the
-    freeze. What does not carry the mark of an input has to equal the last message before it. How long it takes says nothing: 56 ms have been measured on a loaded computer. A second
+    freeze. A deadman node's yes or no carries no mark; there a freeze at a known point tells an old
+    message from a new one (test_a_deadman_node_frozen_around_its_last_check). How long it takes says nothing: 56 ms have been measured on a loaded computer. A second
     one or one made from a later input stays in the result and fails the test."""
     woken = seen["woken"]
     after = [(t - woken, v) for t, v in seen[name] if t >= woken]
     before = [v for t, v in seen[name] if t < woken]
     old = bool(after and before and after[0][1] == before[-1])
-    if after and name in ("lowcmd", "target") and after[0][1] != list(HOLD):
+    if after and name != "estop" and after[0][1] != list(HOLD):
         source = made_from(seen, after[0][1])
         old = source < woken - frozen_s + 0.05
         print(f"{name}: first after {1000 * after[0][0]:.1f} ms, from the input at {source:.3f} s")
@@ -157,7 +159,7 @@ def test_state_bridge_does_not_pass_on_old_states_as_new(run, robot) -> None:
     seen = run(
         {"state": ["lowstate_bridge_node"]},
         inputs=["lowstate"],
-        outputs=["joints"],
+        outputs=["joints", "imu"],
         at=AT,
         offset=0.0,
         duration=DURATION,
@@ -167,7 +169,8 @@ def test_state_bridge_does_not_pass_on_old_states_as_new(run, robot) -> None:
     )
     assert [t for t, _ in seen["joints"] if t < AT]
     timeline(seen, "joints")
-    assert after_waking(seen, "joints") == []
+    assert after_waking(seen, "joints") == []  # at most one old message on each topic
+    assert after_waking(seen, "imu") == []
 
 
 # ------------------------------------------------------- frozen at one exact moment
@@ -323,6 +326,27 @@ def test_a_policy_node_frozen_around_its_last_check(run, policy, point, old) -> 
     assert after_waking(seen, "target") == []
 
 
+@pytest.mark.parametrize(("point", "old"), [("begin", 0), ("tick", 0), ("send", 1)])
+@pytest.mark.parametrize(
+    ("module", "source"), [("wireless_estop_node", "remote"), ("deadman_joy_node", "joy")]
+)
+def test_a_deadman_node_frozen_around_its_last_check(run, module, source, point, old) -> None:
+    """The button is held all the time, so every "held" after waking looks the same. Frozen outside
+    the call that sends it, there may be none."""
+    seen = run(
+        {"deadman": ["trap.py", point, module]},
+        inputs=[source],
+        outputs=["estop"],
+        at=AT,
+        offset=0.0,
+        duration=DURATION,
+        signals=[("deadman", SIGUSR1)],
+        resume_after=FROZEN_S,
+    )
+    after = [stop for t, stop in seen["estop"] if t >= seen["woken"]]
+    assert after[:old] == [False] * old and len(after) > old and all(after[old:])
+
+
 def test_bridge_does_not_follow_the_old_target_of_a_policy_that_wakes(run, policy) -> None:
     """The policy node froze while sending. The bridge ran all the time and is in hold."""
     nodes = _stack(policy, ["lowcmd_bridge_node"])
@@ -364,5 +388,6 @@ def test_bridge_does_not_follow_a_policy_that_stalled_below_its_limit(run, polic
     targets = [(round(t - seen["woken"], 3), v) for t, v in seen["target"] if t >= seen["woken"]]
     driven = [t for t, (kp, _) in seen["lowcmd"] if t > seen["woken"] + 0.05 and kp == ACTIVE]
     print(len(targets), "targets:", targets[:3], "driven:", len(driven) / 50, "s")
-    if len(targets) < 10:  # it aborted
-        assert len(targets) <= 1 and not driven
+    if len(targets) >= 10:
+        pytest.skip("not measured: the policy node did not abort, it went on")
+    assert len(targets) <= 1 and not driven

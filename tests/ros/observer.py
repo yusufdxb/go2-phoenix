@@ -54,6 +54,7 @@ class Feed:
             self.msg.angular_velocity.x = mark
         elif self.name == "lowstate":
             self.msg.imu_state.gyroscope = [mark, 0.0, 0.0]
+            self.msg.motor_state[0].dq = mark
         else:
             return None
         return mark
@@ -110,7 +111,8 @@ RELEASED = {
     "joy": lambda: Joy(buttons=[0] * 6),
 }
 OUTPUTS = {
-    "joints": ("/joint_states", JointState, lambda m: round(m.position[0], 6)),
+    "joints": ("/joint_states", JointState, lambda m: round(m.velocity[0], 6)),
+    "imu": ("/imu/data", Imu, lambda m: round(m.angular_velocity.x, 6)),
     "cmd": ("/cmd_vel", Twist, lambda m: [m.linear.x, m.angular.z]),
     "lowcmd": ("/lowcmd_dry", LowCmd, lambda m: [m.motor_cmd[0].kp, m.motor_cmd[0].q]),
     "estop": ("/phoenix/estop", Bool, lambda m: m.data),

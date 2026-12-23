@@ -17,7 +17,7 @@ The inputs change with every message (the targets for the bridge, the gyro for t
 | between the last check and `publish()` | 60 of 60 | 60 of 60 | 60 of 60 | 60 of 60 |
 | after `publish()` had returned | 0 of 60 | 0 of 60 | 0 of 60 | 0 of 60 |
 
-Never more than one per freeze, never one whose last check began after waking, never one made from an input sent after the freeze. The latest came
+Never more than one per freeze (0 of 6320 excludes a rate above about 0.05 %; the freezes are longer than the limits of the nodes), never one whose last check began after waking, never one made from an input sent after the freeze. The latest came
 7.17 ms after waking.
 
 **These times and rates are no bounds.** They depend on what else the computer does. An independent review of the same code found the old message in 20 of 3000 (FastDDS) and 18 of
