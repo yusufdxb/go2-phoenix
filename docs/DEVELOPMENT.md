@@ -163,8 +163,8 @@ and a restarted bridge follows a running policy at once, from whatever posture t
 4. Check again what applies [before every start](#before-every-start-of-the-motor-bridge), then start in this order: deadman node, button
    held; state bridge; motor bridge; policy node.
 
-**The bridge may latch at the start although nothing is wrong**, more likely on a loaded computer: in the review it did so in 1 of 19 starts. That is
-the safe direction. The robot then holds and does not follow the policy. Read the reason in the bridge's output, find out what loads the
+**The bridge may latch at the start although nothing is wrong**, more likely on a loaded computer: in the review it did so in 1 of 19 starts. The
+bridge then holds and does not follow the policy. **Hold does not carry a standing robot:** in simulation it sinks by about 24 cm within a second. Read the reason in the bridge's output, find out what loads the
 computer, and start again from step 1. Do not restart the bridge alone.
 
 A restarted policy or deadman node needs a restarted bridge every time, however long the pause: the bridge
