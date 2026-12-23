@@ -132,3 +132,12 @@ The first series (`races.jsonl`) was made with 870f26d. The random orders were r
 The second series, judged by these rules: no violation of E1 to E6 and E8 to E11 in 1339 valid runs (13 void: the process that plays the robot was held up itself). E7, silence of more than 0.1 s: 83 runs, 69 with FastDDS (54 after a killed node) and
 14 with CycloneDDS (4 after a killed node), up to 0.40 s. The desktop was under heavy load from other work at that time. Two of the seeds without a killed node were repeated later and were not silent.
 Two tests of the ROS suite expected kp 20 or 30 also after `/lowstate` had stopped; they now expect kp 5, as decided above.
+
+In 32 of these 83 runs the file also lists "E7 step of 0.07 rad". Every one is in a run with such a silence, none in a run without. That fits the new start of the course after a gap, which is not counted, as said above; the judge
+listed them all the same. The frames were not kept, so this is not proven run by run.
+
+## After the second review, of commit 2ace525
+
+The policy's own targets had the same gap: after a pause of 0.11 to 0.17 s while driving, one frame at kp 25 went out around the posture from before the pause. Reproduced with the reviewer's script on real processes, joints moved during the pause:
+up to 30.0 N m in 12 of 16 runs. The bridge now sends nothing until a posture has arrived after waking. The same 16 runs: at most 4.4 N m, first frame 42 to 61 ms after waking instead of 1 to 5 ms ([data](pauses.jsonl)). The unit test is
+`test_no_target_around_the_old_posture_after_a_pause_while_driving`. The two race series are from before this change.

@@ -142,6 +142,16 @@ class Response:
     def drove(self, target: np.ndarray, now_ns: int) -> None:
         """A target of the policy goes out."""
         self._sent, self._last_ns, self._followed = target.copy(), now_ns, True
+        self._resumed_ns = None
+
+    def must_wait(self, now_ns: int, q_ns: int) -> bool:
+        """While the policy drives: after a gap its target would be clipped around the posture from
+        before. True until one has arrived since the output came back."""
+        if self._last_ns is None or now_ns - self._last_ns <= GAP_S * 1e9:
+            return False
+        if self._resumed_ns is None:
+            self._resumed_ns = now_ns
+        return q_ns < self._resumed_ns
 
     def lost(self, now_ns: int) -> None:
         """Control ended. Nothing changes if no target had been followed."""

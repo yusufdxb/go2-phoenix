@@ -27,6 +27,7 @@ Software only so far: nothing here has run on the robot. Code: `src/phoenix/sim2
 **Ctrl-C, SIGTERM and a closed terminal** (SIGHUP) count as a loss of control:
 
 - While the policy drives or after a loss, the robot does the same as above. With `lower` the process ends when the robot is down. With `hold` it goes on until a second Ctrl-C. A closed terminal never counts as the second one.
+- **To end a bridge that still holds after its terminal has gone:** support the robot, then send SIGTERM twice, a second apart: `pkill -TERM -f lowcmd_bridge_node`. With `lower` once is enough when the robot is down.
 - **A second Ctrl-C ends the bridge at once, and a standing robot most likely falls.**
 - **Before any target of the policy was followed, the first Ctrl-C ends the bridge at once**, also if the robot stands on its hold.
 
@@ -96,7 +97,7 @@ in all in simulation. Right after a loss, and again after every gap, the target 
 | Situation | Response | Why |
 |---|---|---|
 | Button up, targets stop, deadman lost, freeze, second source of targets, Ctrl-C | `hold`: last target. `lower`: last target for 1 s, ramp to the folded pose in 2 s, folded pose until the process ends | carries the robot; a similar hold and a similar ramp were recorded on the robot |
-| No output for more than 0.1 s, for whatever reason, in any phase | the present posture is read again, for up to five ticks nothing is sent, and the course starts anew from there | a robot that has collapsed in the meantime must not get the old target |
+| No output for more than 0.1 s, for whatever reason, after a loss or while the policy drives | nothing is sent until the present posture has been read. After a loss the course starts anew from there, and without a posture it goes on after five ticks | a robot that has collapsed in the meantime must not get the old target |
 | `/lowstate` older than 0.2 s | the same command goes on; from 0.5 s on kp 5, kd 2, at most 5 N m per rad | nobody sees then what a joint pushes against. A standing robot sinks |
 | Another writer on `/lowcmd` while this bridge drives | the last target stays, no ramp until the other one has been gone for 1 s | Simulated against a second controller that holds a stand at kp 60: 11 N m per joint at most with a policy that stood upright (no clip), 23 N m if the bridge lowered against it. **With the clip the robot crouches first, the other controller lifts it, and the calf reaches the 45.4 N m that the motor has**, whatever this bridge does; its own part is 7.5 N m at most. Going silent leaves the robot to a writer that may not send anything |
 | Another writer, and this bridge is the newcomer: no targets followed yet, first frame less than 5 s ago | withdraw: nothing more is sent, the publisher goes away | the other one may be carrying the robot |
@@ -125,7 +126,9 @@ The ramp is a fixed course of 2 s. It feels nothing but the difference to the me
 Other weak points:
 
 - **An idle second writer keeps the robot standing on a fixed target**, for as long as it is visible, also with `lower`.
-- While the policy drives, a pause of 0.1 to 0.2 s is allowed. The first command after it is still clipped around the posture from before the pause: at most 4.4 N m, for one tick or two.
+- The limits hold against the posture that the bridge has *read*. After a pause of more than 0.1 s while the policy drives, it now waits for a new one, which lengthens the silence by 40 to 60 ms. Before, one frame at kp 25 still
+  went out around the old posture: 30 N m at the calf when the joints had collapsed meanwhile, 19.5 N m after about 0.15 s of free fall ([12 of 16 pauses](evidence/2026-12-22_command_ownership/pauses.jsonl) of 0.11 to 0.17 s; 0 of 16 now, at most 4.4 N m). **A pause of up to 0.1 s is not
+  treated like this:** there the push can be larger than 4.4 N m by as much as the joints have moved, times kp 25.
 - The one frame that is being sent when the process freezes still goes out when it wakes, also during the ramp. A frame that took longer than 0.05 s before that call is not sent.
 
 ## Why a press has to be read from the remote

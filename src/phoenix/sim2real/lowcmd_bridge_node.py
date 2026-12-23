@@ -322,6 +322,8 @@ class LowCmdBridge(Node):
             self._check_single_writers(now_ns)
         self._check_sources(now_ns)
         if self._may_follow(now_ns):
+            if self._response.must_wait(now_ns, self._last_state_ns):
+                return
             target = self._policy_target()
             self._last_target_unitree = target
             self._response.drove(target, now_ns)

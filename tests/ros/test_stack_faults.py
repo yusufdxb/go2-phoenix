@@ -117,8 +117,10 @@ def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
 
 
 def test_a_closed_terminal_does_not_silence_the_bridge(stack) -> None:
-    """A dropped SSH session sends SIGHUP: control is lost, and the bridge goes on sending."""
-    seen = stack(offset=NO_STEP, signals=[("bridge", SIGHUP)])
+    """A dropped SSH session sends SIGHUP: control is lost, and the bridge goes on sending. Also
+    after another one: that is not the second Ctrl-C."""
+    second = {"after": 1.0, "signals": [("bridge", SIGHUP)]}
+    seen = stack(offset=NO_STEP, signals=[("bridge", SIGHUP)], during=second)
     assert_active_before(seen)
     assert let_go(commands(seen, AT + FAST_S))
 

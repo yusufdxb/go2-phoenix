@@ -517,6 +517,29 @@ def test_live_needs_an_explicit_choice(world, capsys) -> None:
     assert module._parse_args(["--live", "--after-loss", "lower"]).after_loss == "lower"
 
 
+@pytest.mark.parametrize("pause_s", [0.11, 0.13, 0.15, 0.17])
+def test_no_target_around_the_old_posture_after_a_pause_while_driving(world, pause_s) -> None:
+    """Shorter than the watchdog: control stays, and the joints are elsewhere on waking."""
+    bridge = _reach(world, "driving")
+    pushes: list[float] = []
+    world.fabric.subs["/lowcmd"].append(
+        (
+            "probe",
+            lambda m: pushes.append(
+                max(c.kp * abs(c.q - q) for c, q in zip(m.motor_cmd, world.stack.q, strict=False))
+            ),
+        )
+    )
+    world.fabric.freeze(bridge._name)
+    world.fabric.run_for(pause_s / 2)
+    world._collapse()
+    world.fabric.run_for(pause_s / 2)
+    bridge._tick()  # the timer comes before the messages that waited
+    world.fabric.wake(bridge._name)
+    world.fabric.run_for(0.08)
+    assert pushes and max(pushes) < 25.0 * 0.175 + 1.0  # and what a joint moves in a tick
+
+
 def test_a_frame_that_is_late_is_not_sent(world, monkeypatch) -> None:
     """Frozen between reading the posture and sending, for less than the watchdog, after a loss."""
     bridge = _reach(world, "lowering")
