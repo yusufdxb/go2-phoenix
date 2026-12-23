@@ -34,7 +34,7 @@ FAULTS = (
     "release", "tap", "press", "kill policy", "swap policy", "second policy", "freeze policy",
     "kill bridge", "swap bridge", "second bridge", "freeze bridge", "stop bridge",
     "kill deadman", "swap deadman", "second deadman", "freeze deadman",
-    "radio off", "robot silent", "fall",
+    "radio off", "robot silent", "fall", "collapse", "collapse", "collapse bridge",
 )  # fmt: skip
 
 
@@ -63,13 +63,14 @@ class World:
         self.stack = Stack(monkeypatch, tmp, policy_starts=False, bare=True)
         self.fabric = self.stack.fabric
         self.button, self.radio = False, True
+        self.after_loss = str(self.rng.choice(["hold", "lower", "lower"]))
         self.button_moves = [(self.fabric.now_ns, False)]
         self.bridges, self.deadmen, self.sources = [], [], []
         self.frames: dict[str, list] = {}  # bridge -> [(time, kp, target)]
         self.born: dict[str, int] = {}
         self.causes: dict[str, int | None] = {}
         self.problems: list[str] = []
-        self.last_target_ns = 0
+        self.last_target_ns = self.moved_ns = 0
         self.outage_s: float | None = None  # drawn at random if not set
         self.told = [""]
         self.fabric.subs["/phoenix/bridge_state"].append(
@@ -120,7 +121,9 @@ class World:
 
     def start_bridge(self) -> None:
         module = self.stack.modules["lowcmd_bridge_node"]
-        args = module._parse_args(["--config", str(self.stack.config_path), "--live"])
+        args = module._parse_args(
+            ["--config", str(self.stack.config_path), "--live", "--after-loss", self.after_loss]
+        )
         node = module.LowCmdBridge(module._build_config(args))
         frames = self.frames[node._name] = []
         send = node._pub.publish
@@ -174,6 +177,10 @@ class World:
             self.at(seconds, lambda: setattr(self.stack, "robot_alive", True))
         elif name == "fall":
             self.stack.tilt = 1.5
+        elif what == "collapse":
+            if who:  # while the bridge is frozen
+                self.freeze(nodes)
+            self.at(0.03, self._collapse)
         elif what == "stop":
             for node in self.bridges[-1:]:
                 node.request_stop()
@@ -183,6 +190,12 @@ class World:
             self.kill(nodes)
         if what in ("swap", "second"):
             start()
+
+    def _collapse(self) -> None:
+        """Somewhere near the ground, at once: the legs gave way, or somebody took the robot."""
+        self.stack.q[:] = np.array([0.0, 1.3, -2.6] * 4) + self.rng.uniform(-0.3, 0.3, 12)
+        self.stack.dq[:] = 0.0
+        self.moved_ns = self.fabric.now_ns
 
     # --- the judge
 
@@ -210,8 +223,12 @@ class World:
             before = frames[-2] if len(frames) > 1 else None
             if before and before[1] != ACTIVE_KP and name not in self.fell():
                 step = float(np.abs(target - before[2]).max())
-                if step > 0.05 and len(frames) > 60:
+                # A new start after a gap, without a posture or from another one is bounded by _judge_push.
+                again = now - before[0] > 0.1 * NS or any(k == 5.0 for _, k, _ in frames[-6:])
+                again |= self.moved_ns > 0
+                if step > 0.05 and len(frames) > 60 and not again:
                     self.problems.append(f"E7 step of {step:.2f} rad")
+            self._judge_push(name, kp, target)
             return
         if any(k != ACTIVE_KP for _, k, _ in frames[self.first_active(name) :]):
             self.problems.append("E2 driving again")
@@ -227,6 +244,16 @@ class World:
             since = self.causes.get(cause)
             if since is not None and now - since > limit * NS:
                 self.problems.append(f"driving {(now - since) / NS:.2f} s after: {cause}")
+
+    def _judge_push(self, name, kp, target) -> None:
+        """E10: with the real posture, which the bridge may not have read yet for 0.06 s."""
+        push = kp * float(np.abs(target - self.stack.q).max())
+        silent = self.causes.get("robot fallen silent")
+        if silent is not None or self.fabric.now_ns - self.moved_ns < 0.06 * NS:
+            if silent is not None and self.fabric.now_ns - silent > 0.65 * NS and kp != 5.0:
+                self.problems.append(f"E10 kp {kp} without a robot state")
+        elif push > 7.5 + kp * 0.05:  # and what a joint moves between two states
+            self.problems.append(f"E10 push of {push:.1f} N m")
 
     def fell(self):
         return self.frames if self.stack.tilt else ()

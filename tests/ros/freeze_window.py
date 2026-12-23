@@ -103,8 +103,7 @@ def node(which: str, point: str, args: list[str]) -> None:
         me._liveness.away_s, me._liveness._ticks = None, (now, now)
         if which == "bridge":
             me._authority.lost, me._authority.granted = None, True
-            me._response = Response(20.0, 1.0, 0.02)
-            me._states_since_waking = me._ticks_since_waking = 0
+            me._response = Response(20.0, 1.0, 0.02, "hold")
             me._last_estop_ns = me._last_state_ns = now
         else:
             me._estopped = False

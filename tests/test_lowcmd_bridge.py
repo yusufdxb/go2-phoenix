@@ -173,6 +173,7 @@ def test_build_config_carries_cli_estop_timeout(bridge_module) -> None:
     args = argparse.Namespace(
         config=Path("configs/sim2real/deploy.yaml"),
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -194,6 +195,7 @@ def test_build_config_picks_up_topic_overrides(bridge_module, tmp_path) -> None:
     args = argparse.Namespace(
         config=deploy_yaml,
         live=True,
+        after_loss="lower",
         kp=30.0,
         kd=1.0,
         hold_kp=22.0,
@@ -212,6 +214,7 @@ def test_build_config_falls_back_to_defaults_on_missing_yaml(bridge_module, tmp_
     args = argparse.Namespace(
         config=tmp_path / "absent.yaml",
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -238,6 +241,7 @@ def test_build_config_reads_estop_timeout_from_yaml(bridge_module, tmp_path) -> 
     args = argparse.Namespace(
         config=deploy_yaml,
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -255,6 +259,7 @@ def test_cli_estop_timeout_overrides_yaml(bridge_module, tmp_path) -> None:
     args = argparse.Namespace(
         config=deploy_yaml,
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,

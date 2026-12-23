@@ -271,7 +271,9 @@ class Stack:
         fabric.subs["/cmd_vel"].append(("probe", self._on_cmd_vel))
         bridge = self.modules["lowcmd_bridge_node"]
         self.lowstate_bridge = self.modules["lowstate_bridge_node"].LowStateBridge()
-        args = bridge._parse_args(["--config", str(self.config_path), "--live"])
+        args = bridge._parse_args(
+            ["--config", str(self.config_path), "--live", "--after-loss", "lower"]
+        )
         self.bridge = bridge.LowCmdBridge(bridge._build_config(args))
         # The operator's part: the policy node starts only after a release and a press.
         self.states: list[str] = []

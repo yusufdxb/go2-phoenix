@@ -80,92 +80,193 @@ def test_what_a_deadman_node_may_claim() -> None:
 STANDING = np.array([0.0, 0.8, -1.5] * 4, dtype=np.float32)
 
 
+def _lowering() -> Response:
+    return Response(20.0, 1.0, 0.02, "lower")
+
+
 def _respond(r, seconds, q, start=0, up=1.0, other=False):
+    """The posture is new in every tick. Returns the frames that went out, and the time."""
     out = []
     for now in range(start, start + int(seconds * NS), TICK):
-        out.append(r.command(now, q, now, up, other))
+        command = r.command(now, q, now, up, other)
+        if command is not None:
+            out.append(command)
     return out, now + TICK
 
 
+def _lost(r, last=None, now=0) -> Response:
+    r.drove(STANDING if last is None else last, now)
+    r.lost(now)
+    return r
+
+
+def _push(command, q) -> float:
+    """The most that a joint is pushed, in N m."""
+    target, kp, _ = command
+    return float(kp * np.abs(target - q).max())
+
+
+def test_the_limits_are_these() -> None:
+    """Written out, because a limit that is read from the code cannot catch a changed limit."""
+    out, _ = _respond(_lost(_lowering()), 5.0, STANDING, start=TICK)
+    assert {(kp, kd) for _, kp, kd in out} == {(20.0, 1.0), (30.0, 1.5)}
+    side, _ = _respond(_lost(_lowering()), 0.1, STANDING, start=TICK, up=0.0)
+    assert {(kp, kd) for _, kp, kd in side} == {(5.0, 2.0)}
+    pushed, _ = _respond(_lost(_lowering()), 5.0, STANDING, start=TICK)
+    assert max(_push(c, STANDING) for c in pushed) == pytest.approx(7.5, abs=1e-3)
+
+
 def test_before_any_target_the_first_posture_stays() -> None:
-    r = Response(20.0, 1.0, 0.02)
+    r = _lowering()
     _respond(r, 0.1, STANDING)
-    sagged, _ = _respond(r, 5.0, STANDING + 0.1)
+    sagged, _ = _respond(r, 5.0, STANDING + 0.1, start=5 * TICK)
     assert all(np.array_equal(t, STANDING) and (kp, kd) == (20.0, 1.0) for t, kp, kd in sagged)
 
 
+def _follow(r, seconds, q, start):
+    """A robot whose joints reach every target."""
+    out = []
+    for now in range(start, start + int(seconds * NS), TICK):
+        command = r.command(now, q, now, 1.0, False)
+        if command is not None:
+            out.append(command)
+            q = command[0].copy()
+    return out, now + TICK
+
+
 def test_loss_keeps_the_last_target_then_lowers_the_robot() -> None:
-    r = Response(20.0, 1.0, 0.02)
     last = STANDING + 0.15  # carries the robot: the joints stay 0.15 rad short of it
-    r.lost(last, 0)
-    out, _ = _respond(r, 5.0, STANDING, start=TICK)
-    targets = np.array([t for t, _, _ in out])
-    assert np.allclose(targets[:49], last)
+    r = _lost(_lowering(), last)
+    first, now = _respond(r, 0.9, STANDING, start=TICK)
+    out, _ = _follow(r, 5.0, STANDING + 0.15, now)
+    targets = np.array([t for t, _, _ in first + out])
+    assert np.allclose(targets[:45], last)
     assert np.allclose(targets[-1], authority.FOLDED) and r.folded
     assert np.abs(np.diff(targets, axis=0)).max() < 0.05
-    assert {kp for _, kp, _ in out} == {20.0, authority.RAMP_KP}
+
+
+def test_hold_does_not_lower_and_never_ends_by_itself() -> None:
+    r = _lost(Response(20.0, 1.0, 0.02, "hold"))
+    out, _ = _respond(r, 30.0, STANDING, start=TICK)
+    assert all(np.allclose(t, STANDING) and kp == 20.0 for t, kp, _ in out)
+    assert not r.folded and r.phase == "holding"
 
 
 def test_never_without_stiffness() -> None:
     for up in (1.0, 0.0, -1.0, None):
-        r = Response(20.0, 1.0, 0.02)
-        r.lost(STANDING, 0)
+        r = _lost(_lowering())
         assert min(kp for _, kp, _ in _respond(r, 5.0, STANDING, start=TICK, up=up)[0]) > 0
 
 
 def test_a_fallen_robot_is_neither_held_nor_folded() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    r.lost(STANDING, 0)
+    r = _lost(_lowering())
     _, now = _respond(r, 0.5, STANDING, start=TICK)
     out, now = _respond(r, 0.5, STANDING + 0.3, now, up=0.2)
     again, _ = _respond(r, 0.5, STANDING - 0.3, now, up=1.0)  # stays so
-    assert all(kp == authority.SOFT_KP for _, kp, _ in out + again)
+    assert all(kp == 5.0 for _, kp, _ in out + again)
     assert np.allclose(again[0][0], STANDING - 0.3)
 
 
 def test_no_lowering_against_another_writer() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    r.lost(STANDING, 0)
+    r = _lost(_lowering())
     out, now = _respond(r, 20.0, STANDING, start=TICK, other=True)
     assert all(np.allclose(t, STANDING) and kp == 20.0 for t, kp, _ in out)
     out, now = _respond(r, authority.ALONE_S - 0.1, STANDING, now)
     assert np.allclose(out[-1][0], STANDING)
-    _respond(r, 5.0, STANDING, now)
+    _follow(r, 5.0, STANDING, now)
     assert r.folded
 
 
 def test_lowering_pauses_when_another_writer_appears() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    r.lost(STANDING, 0)
-    out, now = _respond(r, 2.0, STANDING, start=TICK)
-    stopped, _ = _respond(r, 3.0, STANDING, now, other=True)
+    r = _lost(_lowering())
+    out, now = _follow(r, 2.0, STANDING, TICK)
+    stopped, _ = _respond(r, 3.0, out[-1][0], now, other=True)
     assert np.allclose([t for t, _, _ in stopped], out[-1][0])
 
 
-def test_a_robot_that_collapsed_while_the_bridge_was_frozen_is_not_kicked_up() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    collapsed = np.array([0.0, 1.3, -2.6] * 4, dtype=np.float32)
-    r.lost(STANDING, 3 * NS)
-    # The first posture is from before the freeze, the next one is new.
-    r.command(3 * NS, STANDING, NS, 1.0, False)
-    out, _ = _respond(r, 5.0, collapsed, start=3 * NS + TICK)
-    assert max(np.abs(t - collapsed).max() for t, _, _ in out) <= 0.176
+COLLAPSED = np.array([0.0, 1.3, -2.6] * 4, dtype=np.float32)
 
 
-def test_robot_is_lowered_also_when_its_state_is_gone() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    r.lost(STANDING, NS)
-    for now in range(NS, 6 * NS, TICK):
-        r.command(now, STANDING, NS // 2, 1.0, False)
-    assert r.folded
+@pytest.mark.parametrize("gap_s", [0.12, 0.3, 0.5, 3.0])
+@pytest.mark.parametrize("at_s", [0.0, 0.1, 0.5, 1.2, 1.8, 2.2, 2.9, 4.0])
+@pytest.mark.parametrize("after_loss", ["hold", "lower"])
+def test_a_robot_that_collapsed_during_a_gap_is_not_pushed(after_loss, at_s, gap_s) -> None:
+    """In every phase, and the second gap as well as the first: the posture is read again. The first
+    state in the queue can be from before the gap."""
+    r = _lost(Response(20.0, 1.0, 0.02, after_loss))
+    now, q = TICK, STANDING
+    for after in (COLLAPSED, STANDING):
+        if at_s:
+            _, now = _respond(r, at_s, q, now)
+        now += int(gap_s * NS)
+        assert r.command(now, q, now - int(gap_s * NS), 1.0, False) is None
+        q = after
+        out, now = _respond(r, 0.1, q, now + TICK)
+        assert out and max(_push(c, q) for c in out) < 6.0  # 0.175 rad at kp 30, then the ramp
 
 
-def test_a_pause_of_the_bridge_does_not_skip_part_of_the_ramp() -> None:
-    r = Response(20.0, 1.0, 0.02)
-    r.lost(STANDING, 0)
-    out, now = _respond(r, 1.8, STANDING, start=TICK)
-    late, _ = _respond(r, 0.1, STANDING, now + 2 * NS)
-    assert np.abs(late[0][0] - out[-1][0]).max() < 0.05
+@pytest.mark.parametrize("after_loss", ["hold", "lower"])
+def test_a_posture_from_before_a_gap_is_used_after_five_ticks_and_within_the_limit(
+    after_loss,
+) -> None:
+    r = _lost(Response(20.0, 1.0, 0.02, after_loss))
+    _, now = _respond(r, 0.5, STANDING, TICK)
+    seen, now = now, now + NS // 4
+    out = [r.command(now + i * TICK, STANDING, seen, 1.0, False) for i in range(8)]
+    assert out[:5] == [None] * 5 and None not in out[5:]
+    assert max(_push(c, STANDING) for c in out[5:]) <= 7.5
+
+
+@pytest.mark.parametrize("after_loss", ["hold", "lower"])
+@pytest.mark.parametrize("q", [COLLAPSED, STANDING - 0.6, STANDING + 0.6], ids=str)
+def test_no_joint_is_pushed_hard_whatever_the_robot_does(after_loss, q) -> None:
+    """Blocked, collapsed or moved by hand, without any gap, in every phase."""
+    r = _lost(Response(20.0, 1.0, 0.02, after_loss))
+    now = TICK
+    for _ in range(12):
+        calm, now = _respond(r, 0.3, STANDING, now)
+        moved, now = _respond(r, 0.1, q, now)
+        assert max(_push(c, STANDING) for c in calm) < 7.51
+        assert max(_push(c, q) for c in moved) < 7.51
+
+
+def test_the_same_before_the_first_target() -> None:
+    r = _lowering()
+    _, now = _respond(r, 1.0, STANDING)
+    out, now = _respond(r, 1.0, COLLAPSED, now)
+    assert max(_push(c, COLLAPSED) for c in out) < 7.51
+    out, _ = _respond(r, 1.0, COLLAPSED, now + NS)  # a gap: it stays where it is then
+    assert np.allclose(out[-1][0], COLLAPSED)
+
+
+@pytest.mark.parametrize("after_loss", ["hold", "lower"])
+def test_without_the_robot_state_the_joints_get_soft(after_loss) -> None:
+    """Nobody sees then what a joint pushes against: at most 5 N m per rad."""
+    r = _lost(Response(20.0, 1.0, 0.02, after_loss))
+    _, now = _respond(r, 0.8, STANDING, TICK)
+    seen, out = now, []
+    for now in range(seen, seen + 5 * NS, TICK):
+        out.append((now - seen, r.command(now, STANDING, seen, 1.0, False)))
+    assert {c[1] for age, c in out if age > 0.5 * NS} == {5.0}
+    assert max(_push(c, STANDING) for age, c in out if age <= 0.5 * NS) <= 7.5
+    assert not r.folded  # nobody has seen it
+    back, _ = _respond(r, 0.3, COLLAPSED, now + TICK)
+    assert max(_push(c, COLLAPSED) for c in back) < 7.51 and back[-1][1] >= 20.0
+
+
+def test_a_blocked_robot_is_not_reported_as_down() -> None:
+    r = _lost(_lowering())
+    _respond(r, 8.0, STANDING, TICK)
+    assert not r.folded and "NOT DOWN" in r.phase
+
+
+def test_after_a_gap_the_ramp_starts_again_from_where_the_robot_is() -> None:
+    r = _lost(_lowering())
+    out, now = _follow(r, 1.8, STANDING, TICK)
+    here = out[-1][0]
+    late, _ = _follow(r, 1.0, here, now + 2 * NS)
+    targets = np.array([here, *(t for t, _, _ in late)])
+    assert np.abs(np.diff(targets, axis=0)).max() < 0.05
 
 
 # ------------------------------------------------ every cause in every state
@@ -173,7 +274,9 @@ def test_a_pause_of_the_bridge_does_not_skip_part_of_the_ramp() -> None:
 
 @pytest.fixture
 def world(monkeypatch, tmp_path):
-    return World(monkeypatch, tmp_path, 0)
+    w = World(monkeypatch, tmp_path, 0)
+    w.after_loss = "lower"
+    return w
 
 
 def _reach(world, state) -> str:
@@ -336,6 +439,98 @@ def test_a_bridge_that_never_drove_stops_at_once(world) -> None:
     bridge = _reach(world, "granted")
     bridge.request_stop()
     assert bridge.finished
+
+
+def test_a_release_that_only_the_input_topic_shows_ends_control(world) -> None:
+    bridge = _reach(world, "driving")
+    world.fabric.subs["/phoenix/estop"].clear()
+    since = world.fabric.now_ns
+    bridge._last_estop_ns = since + 60 * NS  # the heartbeat stays fresh and says "held"
+    world.move(False)
+    world.fabric.run_for(1.0)
+    assert bridge._authority.lost == "the deadman was released"
+    assert not [t for t in world.active(bridge) if t > since + 0.3 * NS]
+
+
+@pytest.mark.parametrize(
+    ("quaternion", "fallen"),
+    [
+        ([1.0, 0.0, 0.0, 0.0], False),
+        ([0.7071, 0.7071, 0.0, 0.0], True),  # on its side
+        ([0.7071, 0.0, 0.7071, 0.0], True),  # nose down
+        ([0.0, 0.0, 0.0, 1.0], False),  # turned around, w x y z
+        ([0.8870, 0.4617, 0.0, 0.0], False),  # 55 degrees
+        ([0.8434, 0.0, 0.5373, 0.0], True),  # 65 degrees
+        ([0.0, 0.0, 0.0, 0.0], False),  # no reading
+    ],
+)
+def test_which_way_is_up(world, quaternion, fallen) -> None:
+    bridge = _reach(world, "driving")
+    msg = world.stack.msg["LowState"]()
+    msg.imu_state.quaternion = quaternion
+    world.fabric.subs["/lowstate"].clear()
+    world.move(False)
+    for _ in range(20):
+        bridge._on_lowstate(msg)
+        world.fabric.run_for(0.02)
+    assert bridge._response.fallen == fallen
+
+
+@pytest.mark.parametrize("what", ["deadman", "robot"])
+def test_what_is_missing_before_the_grant_is_refused_and_not_final(world, what) -> None:
+    """The deadman node or /lowstate comes late, or goes away for a while."""
+    if what == "robot":
+        world.start_deadman()
+    world.start_bridge()
+    world.fabric.run_for(3.0)
+    if what == "robot":
+        world.stack.robot_alive = False
+        world.fabric.run_for(0.5)
+        world.move(True)
+        world.fabric.run_for(1.0)
+        assert "stale /lowstate; then release" in world.said()
+        world.stack.robot_alive = True
+        world.fabric.run_for(1.0)
+        world.move(False)
+    else:
+        assert "no deadman publisher; then release" in world.said()
+        world.start_deadman()
+    world.fabric.run_for(1.5)
+    assert "press the deadman" in world.said()
+    world.move(True)
+    world.fabric.run_for(0.5)
+    assert "granted" in world.said()
+    # From here on the same is final.
+    world.stack.robot_alive = False
+    world.fabric.run_for(0.5)
+    world.stack.robot_alive = True
+    world.fabric.run_for(0.5)
+    assert "lost" in world.said()
+
+
+def test_live_needs_an_explicit_choice(world, capsys) -> None:
+    module = world.stack.modules["lowcmd_bridge_node"]
+    with pytest.raises(SystemExit):
+        module._parse_args(["--live"])
+    assert "--after-loss hold|lower" in capsys.readouterr().err
+    assert module._parse_args([]).after_loss == "hold"
+    assert module._parse_args(["--live", "--after-loss", "lower"]).after_loss == "lower"
+
+
+def test_a_frame_that_is_late_is_not_sent(world, monkeypatch) -> None:
+    """Frozen between reading the posture and sending, for less than the watchdog, after a loss."""
+    bridge = _reach(world, "lowering")
+    module = world.stack.modules["lowcmd_bridge_node"]
+
+    def slow_crc(_raw):
+        world.fabric.now_ns += int(0.15 * NS)
+        return 1
+
+    before = len(world.frames[bridge._name])
+    with monkeypatch.context() as m:
+        m.setattr(module, "compute_crc", slow_crc)
+        bridge._tick()
+    assert len(world.frames[bridge._name]) == before
 
 
 def test_random_orders_of_events() -> None:

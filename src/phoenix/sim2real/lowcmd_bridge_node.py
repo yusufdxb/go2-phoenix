@@ -18,9 +18,11 @@ Safety posture (this is a hardware-actuation node — read carefully):
   press. Any loss of control is final for this process: button up, targets older than
   ``watchdog_s``, a second or replaced publisher, a freeze, ... A new run is a new process and
   a new press. See ``authority.py`` and ``docs/command_ownership.md``.
-* **Does not drop the robot.** After a loss it keeps the last target for a second, lowers the
-  robot to the folded pose and holds that. Ctrl-C does the same before the process ends; a
-  second Ctrl-C ends it at once. A silent bridge most likely means limp motors.
+* **Does not drop the robot.** After a loss it does what ``--after-loss`` says; ``--live`` does
+  not start without it. ``hold`` keeps the last target. ``lower`` (EXPERIMENTAL, gantry only)
+  keeps it for a second and then lowers the robot to the folded pose. Ctrl-C, SIGTERM and a
+  dropped terminal (SIGHUP) do the same. The process ends when the robot is down, with ``hold``
+  only at a second Ctrl-C or SIGTERM. A silent bridge most likely means limp motors.
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
   silent. If LowState is older than ``watchdog_s``, control is lost: targets must not
   be clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
@@ -80,7 +82,14 @@ from rclpy.signals import SignalHandlerOptions
 from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState
 
-from phoenix.sim2real.authority import INPUT_TOPIC, STATE_TOPIC, Authority, Response
+from phoenix.sim2real.authority import (
+    HOLD,
+    INPUT_TOPIC,
+    LOWER,
+    STATE_TOPIC,
+    Authority,
+    Response,
+)
 from phoenix.sim2real.liveness import DeepQueue, NodeLiveness
 from phoenix.sim2real.motor_crc import (
     PHOENIX_FOR_MOTOR,
@@ -108,8 +117,8 @@ STEADY_TARGETS = 5
 #: 2.6 s to show one.
 NEWCOMER_S = 5.0
 STATE_EVERY_S = 0.5
-#: How long after a freeze the bridge waits for a present posture before it holds the old one.
-WAKING_TICKS = 5
+#: A frame that took longer than this from the decision to the call that sends it stays unsent.
+FRAME_AGE_S = 0.05
 
 
 @dataclass
@@ -130,6 +139,7 @@ class BridgeConfig:
     # treat the publisher as dead and force hold-pose. Default matches the
     # 0.5s window the wireless/joystick adapters use.
     estop_timeout_s: float = 0.5
+    after_loss: str = HOLD
 
 
 def _load_deploy_config(path: Path) -> dict[str, Any]:
@@ -151,7 +161,7 @@ class LowCmdBridge(Node):
         self._last_state_ns: int | None = None
         self._up: float | None = None  # cosine of the tilt
         self._authority = Authority(cfg.estop_timeout_s)
-        self._response = Response(cfg.hold_kp, cfg.hold_kd, 1.0 / cfg.rate_hz)
+        self._response = Response(cfg.hold_kp, cfg.hold_kd, 1.0 / cfg.rate_hz, cfg.after_loss)
         self._last_target_unitree: np.ndarray | None = None  # sent with authority
         self._first_frame_ns: int | None = None
         self._withdrawn = False
@@ -159,8 +169,7 @@ class LowCmdBridge(Node):
         self._stopping = False
         self._state_text = ""
         self._state_ns = 0
-        self._states_since_waking = 0
-        self._ticks_since_waking = 0
+        self._missing: str | None = None  # before the grant: what has to be there first
         # Freshness tracking for the estop topic. The bridge is the
         # actuation gate, so it cannot trust a stale "estop is False"
         # value left over from a publisher that has since died.
@@ -215,16 +224,17 @@ class LowCmdBridge(Node):
             f"lowcmd bridge up in {mode_label} mode; rate={cfg.rate_hz} Hz, "
             f"kp={cfg.kp}, kd={cfg.kd}, hold_kp={cfg.hold_kp}, "
             f"hold_kd={cfg.hold_kd}, watchdog={cfg.watchdog_s}s, "
-            f"clip={MAX_DELTA_PER_STEP_RAD} rad/step"
+            f"clip={MAX_DELTA_PER_STEP_RAD} rad/step, after a loss: {cfg.after_loss}"
         )
+        if cfg.after_loss == LOWER:
+            self.get_logger().warn("--after-loss lower is EXPERIMENTAL: robot in the gantry only")
 
     def _lose(self, why: str) -> None:
         """Authority is gone for good, whether it was granted yet or not."""
         if not self._authority.lose(why):
             return
         self.get_logger().error(f"control lost: {why}")
-        if self._last_target_unitree is not None:
-            self._response.lost(self._last_target_unitree, time.monotonic_ns())
+        self._response.lost(time.monotonic_ns())
 
     def _still_running(self) -> bool:
         """False, and control lost, if this process was away for longer than the watchdog."""
@@ -234,7 +244,7 @@ class LowCmdBridge(Node):
         return False
 
     def request_stop(self) -> None:
-        """Ctrl-C or SIGTERM: put the robot down before the process ends."""
+        """Ctrl-C, SIGTERM or SIGHUP: the process ends when the robot does not need it."""
         self._stopping = True
         self._lose("this node was asked to stop")
 
@@ -272,8 +282,6 @@ class LowCmdBridge(Node):
         self._up = 1.0 - 2.0 * (x * x + y * y) if valid else None
         self._last_measured_unitree = q
         self._last_state_ns = self._liveness.arrival_ns()
-        if self._liveness.away_s is not None:
-            self._states_since_waking += 1
 
     def _on_estop(self, msg: Bool) -> None:
         self._still_running()
@@ -314,38 +322,34 @@ class LowCmdBridge(Node):
         if self._may_follow(now_ns):
             target = self._policy_target()
             self._last_target_unitree = target
-            self._publish(target, self._cfg.kp, self._cfg.kd)
+            self._response.drove(target, now_ns)
+            self._publish(now_ns, target, self._cfg.kp, self._cfg.kd)
             return
-        if self._liveness.away_s is not None and self._ticks_since_waking < WAKING_TICKS:
-            # The posture may still be the one from before the freeze, and the robot elsewhere by
-            # now. The first message in the queue can be as old, so the second one counts.
-            self._ticks_since_waking += 1
-            if self._states_since_waking < 2:
-                return
-        self._publish(
-            *self._response.command(
-                now_ns,
-                self._last_measured_unitree,
-                self._last_state_ns,
-                self._up,
-                self._other_writer,
-            )
+        command = self._response.command(
+            now_ns, self._last_measured_unitree, self._last_state_ns, self._up, self._other_writer
         )
+        if command is not None:
+            self._publish(now_ns, *command)
 
     def _check_sources(self, now_ns: int) -> None:
-        # Fail-closed: a stale heartbeat of the deadman counts as a stop.
-        heard = self._last_estop_ns
+        # Fail-closed: a stale heartbeat of the deadman counts as a stop. And without the measured
+        # posture, targets would be clipped around an old one.
+        heard, missing = self._last_estop_ns, None
         if sensor_is_stale(
             last_msg_received_ns=heard, now_ns=now_ns, timeout_s=self._cfg.estop_timeout_s
         ):
-            self._lose("no deadman publisher" if heard is None else "the deadman went silent")
-        # Without the measured posture, targets would be clipped around an old one.
-        if sensor_is_stale(
+            missing = "no deadman publisher" if heard is None else "the deadman went silent"
+        elif sensor_is_stale(
             last_msg_received_ns=self._last_state_ns,
             now_ns=now_ns,
             timeout_s=self._cfg.watchdog_s,
         ):
-            self._lose("stale /lowstate")
+            missing = "stale /lowstate"
+        self._missing = missing
+        if missing and self._authority.granted:
+            self._lose(missing)
+        elif missing:
+            self._authority.forget()  # nothing is lost yet, but a press now would not count
         if self._last_target_unitree is not None and self._is_command_stale(now_ns):
             self._lose("the joint targets stopped")
 
@@ -399,7 +403,8 @@ class LowCmdBridge(Node):
         elif a.granted:
             text = "granted: start the policy node, keep the deadman pressed"
         else:
-            text = f"waiting: {a.waiting_for()}"
+            first = f"{self._missing}; then " if self._missing else ""
+            text = f"waiting: {first}{a.waiting_for()}"
         if text != self._state_text:
             self.get_logger().info(text)
         elif now_ns - self._state_ns < STATE_EVERY_S * 1e9:
@@ -445,7 +450,7 @@ class LowCmdBridge(Node):
 
     # --- publish ------------------------------------------------------------
 
-    def _publish(self, target_unitree: np.ndarray, kp: float, kd: float) -> None:
+    def _publish(self, decided_ns: int, target_unitree: np.ndarray, kp: float, kd: float) -> None:
         # Build the raw (packed-C) view, compute CRC, then copy into a ROS msg.
         raw = LowCmdRaw()
         raw.head[0] = 0xFE
@@ -478,6 +483,9 @@ class LowCmdBridge(Node):
         # Frozen since this tick began: the target is from before. The next tick sends hold.
         if not self._authority.lost and not self._still_running():
             return
+        # A shorter pause, or one after the loss: the posture may be another one by now.
+        if time.monotonic_ns() - decided_ns > FRAME_AGE_S * 1e9:
+            return
         if self._first_frame_ns is None:
             self._first_frame_ns = time.monotonic_ns()
         self._pub.publish(msg)
@@ -495,6 +503,13 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--live",
         action="store_true",
         help="publish on /lowcmd (default: /lowcmd_dry). Required for motor motion.",
+    )
+    p.add_argument(
+        "--after-loss",
+        choices=[HOLD, LOWER],
+        help="what the robot does when control is lost: keep the last target, or stand for 1 s and "
+        "then go down to the folded pose (EXPERIMENTAL, gantry only). Required with --live, "
+        "else hold. See docs/command_ownership.md",
     )
     p.add_argument("--kp", type=float, default=25.0, help="active-control kp (default 25)")
     p.add_argument("--kd", type=float, default=0.5, help="active-control kd (default 0.5)")
@@ -526,7 +541,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             "falling back to 0.5 s if absent."
         ),
     )
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.live and args.after_loss is None:
+        p.error("--live needs --after-loss hold|lower, see docs/command_ownership.md")
+    args.after_loss = args.after_loss or HOLD
+    return args
 
 
 def _build_config(args: argparse.Namespace) -> BridgeConfig:
@@ -571,6 +590,7 @@ def _build_config(args: argparse.Namespace) -> BridgeConfig:
         lowstate_topic=lowstate_topic,
         estop_topic=estop_topic,
         estop_timeout_s=estop_timeout_s,
+        after_loss=args.after_loss,
     )
 
 
@@ -579,14 +599,14 @@ def main(argv: list[str] | None = None) -> int:
     cfg = _build_config(args)
 
     stops: list[int] = []
-    for number in (signal.SIGINT, signal.SIGTERM):
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda number, _frame: stops.append(number))
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     node = LowCmdBridge(cfg)
     executor = SingleThreadedExecutor()
     executor.add_node(node)
     try:
-        while not (node.finished or len(stops) > 1):
+        while not (node.finished or sum(n != signal.SIGHUP for n in stops) > 1):
             executor.spin_once(timeout_sec=0.1)
             if stops:
                 node.request_stop()
