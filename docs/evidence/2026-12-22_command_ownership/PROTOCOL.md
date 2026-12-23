@@ -128,3 +128,7 @@ E7 does not count steps after a gap, without a posture, or when the gains change
 
 Second series: 52 runs per scenario and middleware, 104 for a robot that collapses while the bridge is frozen, 40 starts each without load, with 20 % packet loss, and on two cores shared with four busy processes. Hold and lower take turns.
 The first series (`races.jsonl`) was made with 870f26d. The random orders were repeated with E10 and with robots that collapse at any time.
+
+The second series, judged by these rules: no violation of E1 to E6 and E8 to E11 in 1339 valid runs (13 void: the process that plays the robot was held up itself). E7, silence of more than 0.1 s: 83 runs, 69 with FastDDS (54 after a killed node) and
+14 with CycloneDDS (4 after a killed node), up to 0.40 s. The desktop was under heavy load from other work at that time. Two of the seeds without a killed node were repeated later and were not silent.
+Two tests of the ROS suite expected kp 20 or 30 also after `/lowstate` had stopped; they now expect kp 5, as decided above.

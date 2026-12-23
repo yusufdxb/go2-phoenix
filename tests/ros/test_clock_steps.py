@@ -47,7 +47,9 @@ def test_bridge_holds_when_its_inputs_die_as_the_clock_steps_back(run, stop) -> 
     )["lowcmd"]
     assert {kp for t, (kp, _) in seen if t < AT} == {ACTIVE_KP}
     assert_no_gap(seen)
-    assert {kp for t, (kp, _) in seen if t > AT + NOTICED_S} <= PASSIVE_KP
+    late = {kp for t, (kp, _) in seen if t > AT + NOTICED_S}
+    # Without the robot state the joints have to get soft.
+    assert late == {5.0} if "lowstate" in stop else late <= PASSIVE_KP
 
 
 @pytest.mark.parametrize("offset", [BACK, FORWARD])

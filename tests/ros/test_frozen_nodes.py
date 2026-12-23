@@ -290,7 +290,8 @@ def test_bridge_that_alone_loses_the_robot_state_latches(run, policy) -> None:
     )
     assert {kp for t, (kp, _) in seen["lowcmd"] if t < AT} == {ACTIVE}
     late = {tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5}
-    assert let_go(late)
+    assert late and {kp for kp, _ in late} <= {20.0, 5.0}  # hold, then soft without a robot state
+    assert {kp for t, (kp, _) in seen["lowcmd"] if t > DURATION - 1.0} == {5.0}
     assert [v for t, v in seen["target"] if t > DURATION - 0.5], "the policy was to go on"
 
 
