@@ -15,7 +15,7 @@ Publishes:
 Safety:
 
 * Dead-man's-switch on ``/phoenix/estop`` (std_msgs/Bool).
-* Hard max runtime after which the node exits and sends the stand pose.
+* Hard max runtime after which it aborts.
 * Per-step joint slew-rate clip, shared with the bridge via
   ``per_step_clip_array`` in ``phoenix.sim2real.safety``. NOTE: per-joint
   position / velocity / torque limit clipping is not implemented here.
@@ -29,8 +29,10 @@ Safety:
   ``node_frozen`` and sends nothing more: queued sensor data and deadman messages are old.
   A target that was being sent when it froze still gets out; the bridge does not follow it.
 * Attitude abort (pitch/roll) and NaN-in-joint-state abort; same latch path
-  as an external estop — node stops publishing policy actions and holds
-  the default stand pose.
+  as an external estop.
+* **An abort sends no target**, whatever its reason, and neither does a shutdown: no stand
+  pose, no hold. The bridge holds when the targets stop. The default stand pose goes out
+  only while the node waits for its first sensor data and deadman message.
 
 Optional telemetry:
 

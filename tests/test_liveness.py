@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from phoenix.sim2real import liveness
@@ -248,6 +249,44 @@ def test_bridge_does_not_send_a_target_it_prepared_before_a_freeze(stack, monkey
     before = len(stack.lowcmd)
     bridge._tick()
     assert len(stack.lowcmd) == before and bridge._authority.lost
+
+
+def _frozen_bridge(stack) -> tuple[list, np.ndarray]:
+    """The bridge after 2 s, alone with its next ticks. Returns what it sends, and the old posture."""
+    sent: list = []
+    stack.fabric.subs["/lowcmd"].append(
+        ("probe", lambda m: sent.append([m.motor_cmd[i].q for i in range(12)]))
+    )
+    before = stack.bridge._last_measured_unitree.copy()
+    stack.fabric.now_ns += 2 * NS
+    return sent, before
+
+
+def test_the_first_hold_after_a_freeze_uses_the_present_posture(stack) -> None:
+    sent, before = _frozen_bridge(stack)
+    stack.bridge._tick()
+    old, new = stack.msg["LowState"](), stack.msg["LowState"]()
+    for i in range(12):
+        old.motor_state[i].q, new.motor_state[i].q = float(before[i]), float(before[i]) + 0.5
+    stack.bridge._on_lowstate(old)  # it had waited in the queue
+    stack.fabric.now_ns += TICK
+    stack.bridge._tick()
+    assert sent == []
+    stack.bridge._on_lowstate(new)
+    stack.fabric.now_ns += TICK
+    stack.bridge._tick()
+    # The last target, which was near the old posture, clipped around the present one.
+    assert len(sent) == 1 and np.allclose(sent[0], before + 0.5 - 0.175, atol=0.18)
+    assert np.abs(sent[0] - before - 0.5).max() < 0.176 < np.abs(sent[0] - before).max()
+
+
+def test_without_a_robot_state_the_hold_comes_after_five_ticks(stack) -> None:
+    sent, before = _frozen_bridge(stack)
+    for tick in range(8):
+        stack.bridge._tick()
+        assert len(sent) == max(0, tick - 4)
+        stack.fabric.now_ns += TICK
+    assert np.abs(np.array(sent) - before).max() < 0.176
 
 
 def test_a_short_stall_ages_what_queued_up_meanwhile(stack) -> None:

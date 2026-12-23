@@ -30,7 +30,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   model binaries, which are kept out of this repository. Evidence and limits:
   [docs/evidence/2026-10-17_friction_model/](docs/evidence/2026-10-17_friction_model/README.md).
 
-- **A/B/C walking trial on the physical GO2 (2026-10-20, preregistered)**: incumbent (A)
+- **A/B/C walking trial on the physical GO2 (2026-10-20)**: incumbent (A)
   against the two friction-aware retrains (B: around the measured friction; C: broad
   0-1.6 N m), 12 balanced blocks on a free floor, 0.3 m/s for 4 s (1.20 m commanded),
   every walk taped. Forward fraction (tape / commanded): A 0.677, B 0.994, C 1.032;
@@ -39,6 +39,11 @@ Claims with a reproducible artifact in this repo or a captured log.
   0.98). No safety latch fired in 26 valid trials; the bridge was the only `/lowcmd`
   publisher in all 43 logs. One command, one floor, one day. Evidence, deviations and
   limits: [`docs/evidence/2026-10-20_abc_hardware/`](docs/evidence/2026-10-20_abc_hardware/README.md).
+  Tape resolution is about 1.3 cm (1.1 % of 1.20 m). Not shown: that friction alone made the
+  difference. B and C had 1,000 more training iterations than A, C did not use the measured
+  values, and no arm was fine-tuned without friction. B and C also differ in viscous friction
+  range, jitter and seed. That the plan predates the walks rests on its commit date
+  (2026-10-18), because it was published only after them.
 - **MARK on the physical GO2 (2026-11-05)**: three full stand-MARK runs (scripted
   stand-up, walker hold, learned weight shift and rear-right leg lift, blend back,
   sit), verdict GO, no falls, 0 control-loop overruns, policy step p99 under 1.8 ms.
@@ -47,9 +52,9 @@ Claims with a reproducible artifact in this repo or a captured log.
   The walker-to-MARK switch still carries a joint-acceleration spike. Code and MARK
   training are on development branches. Evidence:
   [`docs/evidence/2026-11-05_mark_hardware/`](docs/evidence/2026-11-05_mark_hardware/README.md).
-- **529 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
+- **638 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
   (re-measured 2026-12-22 with the CI command in a clean Python 3.10
-  venv with `.[dev,real]`, no torch: 529 passed, 6 skipped, 172 deselected). Coverage
+  venv with `.[dev,real]`, no torch: 638 passed, 6 skipped, 184 deselected). Coverage
   listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
   (commit `f235171`).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff

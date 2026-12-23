@@ -14,7 +14,7 @@ or rope). It walks but under-tracks: about 60 % of the commanded forward distanc
 commanded turn, against 89 % and 76 % for the same policy and command profile replayed
 in MuJoCo.
 
-**The cause is measured: unmodeled joint friction.** An active probe on the
+**The likely cause is unmodeled joint friction.** An active probe on the
 hung robot (feet off the ground, one joint ramped slowly each way until it breaks away)
 measured static friction of 0.24-0.35 N m at the hips, 0.17-0.34 N m at the thighs and
 0.42-0.96 N m at the calves; the training simulator modelled none. Replaying the walk
@@ -37,19 +37,26 @@ Full milestone trail: [`docs/changelog.md`](changelog.md).
 
 ## Walking comparison, free floor
 
-Preregistered on-robot trial. Four walks per policy on one free floor, balanced order, tape-measured. Exact permutation p = 0.029. Forward fraction (tape distance over commanded distance): incumbent policy A 0.677, retrain B (friction randomized around the measured values) 0.994, retrain C (broad friction randomization, 0 to 1.6 N m) 1.032. Policy C averaged about 1.24 m of the 1.20 m commanded. Full protocol, per-trial data and limits: [`evidence/2026-10-20_abc_hardware/`](evidence/2026-10-20_abc_hardware/README.md); the simulation side is in [`evidence/2026-10-17_friction_model/`](evidence/2026-10-17_friction_model/README.md) and the stand-mark trial in [`evidence/2026-11-05_mark_hardware/`](evidence/2026-11-05_mark_hardware/README.md).
+On-robot trial. That the plan predates the walks rests on its commit date, 2026-10-18, because it was published only after them. Four walks per policy on one free floor, balanced order, tape-measured (resolution about 1.3 cm, 1.1% of the commanded 1.20 m). Exact permutation p = 0.029 for B and for C against A. Forward fraction (tape distance over commanded distance): incumbent policy A 0.677, retrain B (friction randomized around the measured values) 0.994, retrain C (broad friction randomization, 0 to 1.6 N m) 1.032. Policy C averaged about 1.24 m of the 1.20 m commanded. The trial shows that friction-randomized fine-tuning closed the gap, not that friction alone did: B and C had 1,000 more iterations than A, C did not use the measured values, and no arm was fine-tuned without friction. B and C also differ in viscous friction range, jitter and seed. Full protocol, per-trial data and limits: [`evidence/2026-10-20_abc_hardware/`](evidence/2026-10-20_abc_hardware/README.md); the simulation side is in [`evidence/2026-10-17_friction_model/`](evidence/2026-10-17_friction_model/README.md) and the stand-mark trial in [`evidence/2026-11-05_mark_hardware/`](evidence/2026-11-05_mark_hardware/README.md).
 
 ## Demo video
 
-A 25-second cut: a policy trained on 8,192 simulated GO2s in Isaac Lab, then
-the same policy on the real robot, on a free floor: it holds the stand, walks
-forward and makes a partial turn. Getting up from lying flat and sitting down are
-scripted joint motions, not the learned policy, which was trained from near the
-standing pose. The turn panel shows the sim-to-real gap: in simulation the policy
-reaches 87% of a commanded turn, on the real robot 20% (17 of 86 degrees).
+A 25-second cut, published on 2026-10-09, before the A/B/C trial: a policy trained on
+8,192 simulated GO2s in Isaac Lab (policy A), then the same policy on the real robot.
+It holds the stand, makes a partial turn and walks forward. The retrained policies B
+and C are not in it.
 
-<p align="center">
-  <a href="https://youtu.be/eCzeuW2WKgY">
-    <img src="https://img.youtube.com/vi/eCzeuW2WKgY/maxresdefault.jpg" alt="Watch the Phoenix demo on YouTube" width="640">
-  </a>
-</p>
+Three on-screen texts need correcting:
+
+- "The policy wakes up. It lifts the GO2 off the floor." Getting up from lying flat and
+  sitting down are scripted joint motions. The policy takes over once the robot stands.
+- "Gantry test". The walks were on a free floor, without a gantry or rope.
+- "87%" of a commanded turn in simulation. That number fits a different MuJoCo test of
+  policy A: the steady turning rate at a command of 0.6 rad/s
+  ([0.524 rad/s](evidence/2026-10-17_friction_model/candidates/A_2750/export/sim2sim_gate/gate_report.json)).
+  The robot was told to turn at 0.5 rad/s for 3 s, 86 degrees in all. For that command,
+  MuJoCo without joint friction
+  [gives 66 degrees](evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)
+  (76%), and the robot turned about 18 (about 20%).
+
+[Watch the video](https://youtu.be/eCzeuW2WKgY)
