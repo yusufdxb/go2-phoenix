@@ -120,6 +120,18 @@ def test_a_node_that_cannot_settle_says_why(stack) -> None:
     assert "13 pauses longer than 0.20 s so far, the longest 0.25 s" in said[0][1]
 
 
+def test_every_pause_of_a_settled_node_is_logged(stack, caplog) -> None:
+    """tests/ros/conftest.py repeats a run in which the host caused one."""
+    fabric = stack.fabric
+    live = _settled(fabric)
+    for pause_s in (0.05, 0.09, 0.12, 0.19):
+        fabric.now_ns += round(pause_s * NS)
+        live.tick()
+    said = [r.getMessage() for r in caplog.records if "paused" in r.getMessage()]
+    assert [t.split(" until")[0][-7:] for t in said] == ["0.120 s", "0.190 s"]
+    assert said[1].endswith(f"until {fabric.now_ns / 1e9:.3f}")
+
+
 def test_a_normal_or_slow_start_says_nothing(stack) -> None:
     fabric, live = stack.fabric, NodeLiveness(0.2)
     fabric.now_ns += 8 * NS

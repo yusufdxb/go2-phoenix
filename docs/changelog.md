@@ -2,6 +2,11 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-23: the run log no longer stops the policy node
+
+- With `--log-parquet` the policy node stood still for 0.1 to 0.3 s when it wrote its first 512 rows, 10 s into every run, while libraries were loaded. That is long enough to end control. They are loaded at the start now.
+- Every node logs a pause of its own of more than 0.1 s. `tests/ros` repeats a run in which the computer caused one, and fails after four.
+
 ## 2026-12-22: who commands the joints
 
 [How it works, what is known about the robot, and the checks for January](command_ownership.md).
