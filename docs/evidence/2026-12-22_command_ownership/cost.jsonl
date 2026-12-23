@@ -1,0 +1,16 @@
+{"rmw": "cyclonedds", "label": "idle", "attempt": 1, "drove_s": 580.5, "lost": "lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.", "longest_gap_between_frames_s": 0.157, "robot_and_remote_paused_s": 0.068}
+{"rmw": "cyclonedds", "label": "loaded", "attempt": 1, "drove_s": 117.6, "lost": "lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.", "longest_gap_between_frames_s": 0.124, "robot_and_remote_paused_s": 0.07}
+{"rmw": "cyclonedds", "label": "idle", "attempt": 2, "void": "never drove: ['lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "cyclonedds", "label": "idle", "attempt": 3, "drove_s": 611.4, "lost": null, "longest_gap_between_frames_s": 0.029, "robot_and_remote_paused_s": 0.012}
+{"rmw": "cyclonedds", "label": "lossy", "attempt": 1, "void": "never drove: ['lost (holding): no deadman publisher. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "cyclonedds", "label": "loaded", "attempt": 2, "drove_s": 1078.1, "lost": null, "longest_gap_between_frames_s": 0.045, "robot_and_remote_paused_s": 0.019}
+{"rmw": "cyclonedds", "label": "lossy", "attempt": 2, "drove_s": 1197.7, "lost": null, "longest_gap_between_frames_s": 0.139, "robot_and_remote_paused_s": 0.007}
+{"rmw": "fastrtps", "label": "loaded", "attempt": 1, "void": "never drove: ['lost (holding): no deadman publisher. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "fastrtps", "label": "loaded", "attempt": 2, "drove_s": 742.9, "lost": "lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.", "longest_gap_between_frames_s": 0.134, "robot_and_remote_paused_s": 0.044}
+{"rmw": "fastrtps", "label": "idle", "attempt": 1, "drove_s": 460.9, "lost": "lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.", "longest_gap_between_frames_s": 0.143, "robot_and_remote_paused_s": 0.077}
+{"rmw": "fastrtps", "label": "idle", "attempt": 2, "void": "never drove: ['lost (holding): stale /lowstate. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "fastrtps", "label": "loaded", "attempt": 3, "void": "never drove: ['lost (holding): no deadman publisher. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "fastrtps", "label": "loaded", "attempt": 4, "drove_s": 440.7, "lost": null, "longest_gap_between_frames_s": 0.031, "robot_and_remote_paused_s": 0.012}
+{"rmw": "fastrtps", "label": "idle", "attempt": 3, "drove_s": 731.4, "lost": null, "longest_gap_between_frames_s": 0.032, "robot_and_remote_paused_s": 0.012}
+{"rmw": "fastrtps", "label": "lossy", "attempt": 1, "void": "never drove: ['lost (holding): no deadman publisher. New run: stop the policy node, restart this bridge, release and press.']"}
+{"rmw": "fastrtps", "label": "lossy", "attempt": 2, "drove_s": 1192.7, "lost": null, "longest_gap_between_frames_s": 0.139, "robot_and_remote_paused_s": 0.021}

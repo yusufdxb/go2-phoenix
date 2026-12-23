@@ -114,11 +114,55 @@ between. A deadman node that was restarted under a held button, a dropout of the
 
 ## What it costs
 
-@COST@
+**A stall of the computer ends a run.** Without any fault, in software on a desktop that was running other tests, a stack with the real nodes was left driving
+([data](evidence/2026-12-22_command_ownership/cost.jsonl), `tests/ros/authority_runs.py healthy`):
+
+| | Driving time, both middlewares | Runs ended | Reason |
+|---|---|---|---|
+| no extra load | 40 min | 2 | `/lowstate` counted as older than 0.2 s, after pauses of 0.14 to 0.16 s between two frames |
+| stack pinned to two cores that it shared with four busy processes | 40 min | 2 | the same, 0.12 to 0.13 s |
+| 20 % loss and 3 ms +- 3 ms delay on every packet | 40 min | 0 | |
+
+So about once in 30 minutes on a desktop that is not real-time. The bridge counts ages from up to two ticks before a message, that is why a pause of 0.14 s can be enough. 6 of 16 attempts did
+not get as far as driving, because the bridge started before the deadman node was up on the network or lost `/lowstate` in the first second; that costs a restart, not a fall.
+
+On the robot's computer, in 27 recorded runs of the October bridge, 187.5 s with the policy in control, no input was older than 0.103 s and no joint target older than 0.049 s
+([data](evidence/2026-12-22_command_ownership/recorded_gaps.json)). **That excludes only more than about one such stop per minute.** The rate on the robot has to be measured in January with the bridge in
+dry mode, before anybody is tempted to work around it. The way out is then a computer that stalls less, not a longer limit.
+
+**FastDDS over shared memory: a killed node stops the others for a third of a second.** After `kill -9` of any ROS node `publish()` in the bridge blocked for 0.33 to 0.35 s in 62 of 97 runs (policy node killed) and
+for up to 0.35 s in 21 of 104 (deadman node killed), so the motors got nothing in that time. With CycloneDDS it never happened (0 of 208), nor with FastDDS over UDP only (0 of 8). **Use CycloneDDS on the robot**, as the scripts here do.
 
 ## What was tested
 
-@TESTS@
+Expected results were fixed [before the runs](evidence/2026-12-22_command_ownership/PROTOCOL.md). Bridge in dry mode.
+
+**Real processes**, each middleware in a network namespace of its own ([data](evidence/2026-12-22_command_ownership/races.jsonl)). No frame at kp 25 without a new press, and none after a loss, in 2068 valid runs:
+
+| Scenario | CycloneDDS | FastDDS | Longest driving after the cause |
+|---|---|---|---|
+| two sources of targets appear together | 0 of 104 wrong | 0 of 102 | **2.5 s with FastDDS**, see below |
+| policy node killed and replaced, same name | 0 of 104 | 0 of 97, output silent for 0.35 s in 62 | 0.33 s |
+| deadman node killed and restarted, button held | 0 of 104 | 0 of 104, output silent in 21 | 0.38 s |
+| two bridges start together | 0 of 104 | 0 of 104 | never both |
+| a second bridge while the first one drives | 0 of 104 | 0 of 104 | the second never sent a frame |
+| bridge killed and restarted, button held | 0 of 104 | 0 of 104 | |
+| bridge frozen for 0.05 to 0.6 s around the press or the first target | 0 of 208 | 0 of 208 | |
+| clock stepped by 30 s at the press | 0 of 104 | 0 of 102 | |
+| clock stepped by 30 s at the release | 0 of 104 | 0 of 103 | 0.11 s |
+
+100 runs without a violation exclude a rate above 3 %, 208 above 1.4 %, per scenario and middleware. That is all they exclude.
+
+**A second source of targets can stay unseen.** The bridge notices it when the middleware shows it. The longest measured time from the existence of the second publisher to the end of control was **2.6 s, with FastDDS. That is the worst case
+measured, not a bound.** Until then none of its targets had been followed; from the first one that was, it took 0.16 s at most.
+
+After a step of the clock 30 s back, CycloneDDS did not show a newly started policy node to the bridge in 53 of 104 runs. The bridge then waits.
+
+**Simulated ROS, random orders** ([data](evidence/2026-12-22_command_ownership/random_orders.jsonl), `tests/authority_world.py`): 20000 sequences of starts, kills, freezes, presses and dropouts, 9325 of them with the policy driving at some point.
+One broke a limit: the radio went away and the deadman node was killed before it had noticed, and the bridge drove for 1.02 s instead of 1.0 s. For two faults at once the limits add up, [to 2.1 s](DEVELOPMENT.md#how-long-the-motors-can-follow-a-dead-source).
+Zero violations would have excluded a rate above 0.015 % *of these sequences*; how often such an order happens in reality is unknown.
+
+Every one of 12 deliberate errors in the code (a held button is enough, targets may stop, no check for a second writer, ...) makes at least one unit test fail.
 
 ## Checks on the robot in January, in order of risk
 
