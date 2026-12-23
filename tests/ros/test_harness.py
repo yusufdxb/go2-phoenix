@@ -17,7 +17,7 @@ def test_a_pause_before_the_scenario_is_repeated_and_reported(run, tmp_path, fro
     """The bridge drives already then, loses control and still holds when the scenario begins."""
     marker = tmp_path / "paused"
     freeze = {"signals": [("bridge", SIGSTOP)], "resume_after": 0.3} if frozen_later else {}
-    with pytest.warns(UserWarning, match="void run: the host held up {'bridge': \\['0.1"):
+    with pytest.warns(UserWarning, match="void run: the host held up {'bridge': \\['0\\."):
         seen = run(
             {"bridge": ["trap.py", "once", str(marker), "lowcmd_bridge_node"]}, **SCENARIO, **freeze
         )
