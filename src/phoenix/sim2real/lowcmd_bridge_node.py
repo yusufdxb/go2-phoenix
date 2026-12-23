@@ -26,7 +26,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
   silent. If LowState is older than ``watchdog_s``, control is lost: targets must not
   be clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
-  pause of about 0.16 s can be enough, also of the bridge itself with every source alive.
+  pause of about 0.15 s can be enough, also of the bridge itself with every source alive. For
+  the policy node about 0.11 s can be enough: its first target after a gap is not used.
 * **Starts slowly on purpose.** For the first 0.5 s it takes no message and sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
   from the last measured joint position. Matches the ``_clip_to_limits``
@@ -85,6 +86,7 @@ from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState
 
 from phoenix.sim2real.authority import (
+    GAP_S,
     HOLD,
     INPUT_TOPIC,
     LOWER,
@@ -158,6 +160,8 @@ class LowCmdBridge(Node):
 
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
+        self._heard_target_ns: int | None = None  # the last one, used or not
+        self._late_targets = 0  # in a row, for the state text only
         self._targets_in_a_row = 0
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
@@ -268,9 +272,19 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(arr)):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
-        self._targets_in_a_row = 1 if self._targets_had_stopped() else self._targets_in_a_row + 1
+        arrival_ns, before_ns = self._liveness.arrival_ns(), self._heard_target_ns
+        self._heard_target_ns = arrival_ns
+        if before_ns is None or arrival_ns - before_ns > GAP_S * 1e9:
+            # A policy node that stalled while sending gets this one out when it wakes, and may
+            # abort then. It is as old as the stall and must not keep the watchdog quiet for
+            # another round. The next one shows that the node runs.
+            self._targets_in_a_row = 1
+            self._late_targets += 1
+            return
+        self._targets_in_a_row += 1
+        self._late_targets = 0
         self._last_cmd_phoenix = arr
-        self._last_cmd_time_ns = self._liveness.arrival_ns()
+        self._last_cmd_time_ns = arrival_ns
 
     def _on_lowstate(self, msg: LowState) -> None:
         q = np.zeros(12, dtype=np.float32)
@@ -355,12 +369,16 @@ class LowCmdBridge(Node):
         elif missing:
             self._authority.forget()  # nothing is lost yet, but a press now would not count
         if self._last_target_unitree is not None and self._is_command_stale(now_ns):
-            self._lose("the joint targets stopped")
+            self._lose(f"the joint targets stopped, or came more than {GAP_S} s apart")
 
     def _may_follow(self, now_ns: int) -> bool:
         a = self._authority
         if a.pressed and not (a.granted or a.lost) and not self._stop_or_stale(now_ns):
-            if self._is_command_stale(now_ns):
+            if sensor_is_stale(
+                last_msg_received_ns=self._heard_target_ns,
+                now_ns=now_ns,
+                timeout_s=self._cfg.watchdog_s,
+            ):
                 self._check_single_writers(now_ns)
                 a.grant()
                 self._targets_in_a_row = 0
@@ -404,6 +422,8 @@ class LowCmdBridge(Node):
             text += "New run: stop the policy node, restart this bridge, release and press."
         elif self._last_target_unitree is not None:
             text = "driving"
+        elif a.granted and self._late_targets > 1:
+            text = f"granted: joint targets come more than {GAP_S} s apart and are not followed"
         elif a.granted:
             text = "granted: start the policy node, keep the deadman pressed"
         else:
@@ -441,9 +461,6 @@ class LowCmdBridge(Node):
         for topic, ever in self._writers.items():
             if len(ever) > 1:
                 self._lose(f"second or replaced publisher on {topic}")
-
-    def _targets_had_stopped(self) -> bool:
-        return self._is_command_stale(time.monotonic_ns())
 
     def _is_command_stale(self, now_ns: int) -> bool:
         return sensor_is_stale(

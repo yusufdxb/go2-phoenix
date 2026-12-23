@@ -17,6 +17,11 @@ from .ros_fabric import NS
 TICK = NS // 50
 
 
+def _target(world):
+    data = [float(v) + 0.1 for v in world.stack.policy_arrays["q0"]]
+    return world.stack.msg["Float64MultiArray"](data=data)
+
+
 # ------------------------------------------------------------------ one grant
 
 
@@ -508,6 +513,16 @@ def test_what_is_missing_before_the_grant_is_refused_and_not_final(world, what) 
     assert "lost" in world.said()
 
 
+def test_targets_that_come_too_slowly_are_named(world) -> None:
+    bridge = _reach(world, "granted")
+    topic = world.stack.cfg["topics"]["joint_command"]
+    world.fabric.pubs[topic].append("slow")
+    for _ in range(5):
+        world.fabric.publish(topic, _target(world))
+        world.fabric.run_for(0.15)
+    assert "apart and are not followed" in world.said() and not world.active(bridge)
+
+
 def test_live_needs_an_explicit_choice(world, capsys) -> None:
     module = world.stack.modules["lowcmd_bridge_node"]
     with pytest.raises(SystemExit):
@@ -538,6 +553,53 @@ def test_no_target_around_the_old_posture_after_a_pause_while_driving(world, pau
     world.fabric.wake(bridge._name)
     world.fabric.run_for(0.08)
     assert pushes and max(pushes) < 25.0 * 0.175 + 1.0  # and what a joint moves in a tick
+
+
+@pytest.mark.parametrize("stall_s", [0.12, 0.15, 0.17, 0.19])
+def test_one_old_target_does_not_prolong_the_drive(world, stall_s) -> None:
+    """A policy node stalls while sending, for less than the watchdog, gets that target out when it
+    wakes and aborts."""
+    bridge = _reach(world, "driving")
+    world.kill(world.sources)
+    last = world.last_target_ns
+    world.fabric.run_until(last + int(stall_s * NS))
+    world.fabric.publish(world.stack.cfg["topics"]["joint_command"], _target(world))
+    world.fabric.run_for(0.5)
+    assert max(world.active(bridge)) <= last + 0.22 * NS and bridge._authority.lost
+
+
+def test_a_policy_that_goes_on_after_a_short_stall_keeps_control(world) -> None:
+    bridge = _reach(world, "driving")
+    world.fabric.freeze(world.sources[0].name)
+    world.fabric.run_for(0.12)
+    world.fabric.wake(world.sources[0].name)
+    world.fabric.run_for(1.0)
+    assert bridge._authority.granted and max(world.active(bridge)) > world.fabric.now_ns - 0.05 * NS
+
+
+@pytest.mark.parametrize("driving", [True, False], ids=["driving", "after a loss"])
+@pytest.mark.parametrize("ticks_between", [1, 2])
+@pytest.mark.parametrize("second_s", [0.11, 0.13, 0.15])
+def test_a_second_pause_during_the_wait_starts_it_again(driving, ticks_between, second_s) -> None:
+    """The posture that arrives between two pauses is old after the second one."""
+    r = _lowering()
+    r.drove(STANDING, 0)
+    if not driving:
+        r.lost(0)
+
+    def goes_out(now, q, q_ns) -> bool:
+        if driving:
+            return not r.must_wait(now, q_ns)
+        return r.command(now, q, q_ns, 1.0, False) is not None
+
+    first = now = int(0.13 * NS)
+    for i in range(ticks_between):
+        now = first + i * TICK
+        assert not goes_out(now, STANDING, 0)
+    arrived = now + TICK // 2  # after the first pause, and right before the second one
+    now += int(second_s * NS)
+    assert not goes_out(now, STANDING, arrived)
+    assert goes_out(now + 2 * TICK, COLLAPSED, now + TICK)
 
 
 def test_a_frame_that_is_late_is_not_sent(world, monkeypatch) -> None:

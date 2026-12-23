@@ -394,7 +394,11 @@ def test_bridge_does_not_follow_a_policy_that_stalled_below_its_limit(run, polic
         **BRIDGE_ALONE,
     )
     targets = [(round(t - seen["woken"], 3), v) for t, v in seen["target"] if t >= seen["woken"]]
-    driven = [t for t, (kp, _) in seen["lowcmd"] if t > seen["woken"] + 0.05 and kp == ACTIVE]
+    # From the last target before the stall on: the stall that the bridge saw, whatever the trap and
+    # this process did in between. Its watchdog of 0.2 s, and 0.05 s for its tick and the way.
+    last = max(t for t, _ in seen["target"] if t < seen["woken"])
+    driven = [t for t, (kp, _) in seen["lowcmd"] if t > last + 0.25 and kp == ACTIVE]
+    print(f"stalled for {seen['woken'] - last:.3f} s")
     print(len(targets), "targets:", targets[:3], "driven:", len(driven) / 50, "s")
     if len(targets) >= 10:
         pytest.skip("not measured: the policy node did not abort, it went on")

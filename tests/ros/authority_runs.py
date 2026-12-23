@@ -297,6 +297,8 @@ class Run:
             limits.append((self.kill("source") + 1.0, (FIRST,), "a new policy node"))
             self.spin(rng.uniform(0.0, 0.3))
             self.start("source 2")
+        elif name == "terminal gone" and not self.active():
+            return self.void(f"control was lost before the policy drove: {self.states[-1:]}")
         elif name == "terminal gone":
             limits.append((self.signal_bridge(signal.SIGHUP) + 0.3, (FIRST,), "the hangup"))
         elif name == "collapsed while frozen":

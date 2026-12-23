@@ -134,6 +134,7 @@ class Response:
         self._lost_ns: int | None = None  # set only if targets had been followed
         self._since_ns: int | None = None  # waiting for a posture measured after this
         self._resumed_ns: int | None = None  # when the output came back after a gap
+        self._asked_ns = 0  # last tick of that wait
         self._other_ns: int | None = None
         self._progress_s = 0.0
         self._down = False
@@ -149,9 +150,17 @@ class Response:
         before. True until one has arrived since the output came back."""
         if self._last_ns is None or now_ns - self._last_ns <= GAP_S * 1e9:
             return False
-        if self._resumed_ns is None:
-            self._resumed_ns = now_ns
+        self._wait_from(now_ns)
         return q_ns < self._resumed_ns
+
+    def _wait_from(self, now_ns: int) -> bool:
+        """True if the wait for a posture starts now: after a gap, or after another pause of this
+        process in the middle of a wait."""
+        again = self._resumed_ns is None or now_ns - self._asked_ns > GAP_S * 1e9
+        if again:
+            self._resumed_ns = now_ns
+        self._asked_ns = now_ns
+        return again
 
     def lost(self, now_ns: int) -> None:
         """Control ended. Nothing changes if no target had been followed."""
@@ -182,9 +191,9 @@ class Response:
         send nothing, the posture is not known yet."""
         if self._sent is None:
             self._sent = self._held = q.copy()
-        if self._resumed_ns is None and self._last_ns is not None:
-            if now_ns - self._last_ns > GAP_S * 1e9:
-                self._resumed_ns = self._since_ns = now_ns
+        if self._last_ns is not None and now_ns - self._last_ns > GAP_S * 1e9:
+            if self._wait_from(now_ns):
+                self._since_ns = now_ns
 
         if self._since_ns is not None and q_ns >= self._since_ns:
             self._start_from(q)

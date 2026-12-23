@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-730 unit tests pass torch-free and ROS-free by construction (5 more exercise
+751 unit tests pass torch-free and ROS-free by construction (5 more exercise
 the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-730 passed, 6 skipped, 186 deselected; the sixth skip needs
+751 passed, 6 skipped, 186 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -109,13 +109,15 @@ For the robot that means:
 - **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
   freeze, not of the present one. Then the last target at hold gains, clipped to 0.175 rad around the present posture. The bridge waits for that posture for five ticks. **During the wait
   it sends nothing, also if a stop arrives.** It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. If `/lowstate` is gone, hold comes with the sixth tick, about 0.1 s after waking, around the posture from before the freeze.
-- **From the policy node:** one target. The bridge has given up control by then, or never had it: it follows a stream of targets from the fifth on.
+- **From the policy node:** one target. After a gap of more than 0.1 s between two targets the bridge does not use the first one: it can be as old as the gap. Without that rule, one old target after a stall
+  just below 0.2 s prolonged the drive to 0.34 to 0.37 s in 9 of 200 runs. The policy node in turn decides nothing on sensors from before a pause of its own of more than 0.1 s.
 - **From a deadman node:** one old "held", then "stop". It can only matter if the bridge has not given up yet, after a freeze of 0.5 to 0.8 s.
 - **From the state bridge:** one old message on each of its two topics, `/imu/data` and `/joint_states`.
 - **From the player:** one old velocity command followed by zero.
 
-The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of 0.165 s can already end its control
-with every source alive, on the age of `/lowstate`, and from 0.18 s it always does (simulated, over the phases of the timers). In the review a
+The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of about 0.15 s can already end its control
+with every source alive, and from 0.18 s it always does (simulated, over the phases of the timers). **For a pause of the policy node about 0.11 s can be enough**, because the bridge does not use the first target after a gap and the policy node
+waits for new sensors: in the simulated ROS control was lost in 5 of 20 pauses of 0.11 s, 15 of 20 of 0.13 s and 20 of 20 of 0.14 s; before that rule in none of them. With real processes and 0.14 s it was 8 of 8, before 1 of 8. In the review a
 0.19 s freeze did.
 
 **Control never returns by itself**, however short the stall was. Either the bridge did not let go at all, or it takes a new run and a new press
