@@ -43,6 +43,8 @@ cat <<EOF
 
 ONNX exported and bench-passed: ${CKPT%.*}.onnx
 
+DO NOT RUN THIS VERSION ON A ROBOT. README.md, "Safety layer", lists the open problems.
+
 Bring the deploy stack up on the Jetson (NOT from this script):
   * No-motors dry run:  ./scripts/dryrun_pipeline.sh
   * Before EVERY live start of the motor bridge, not only after a latch: no other
@@ -62,12 +64,15 @@ Bring the deploy stack up on the Jetson (NOT from this script):
          Let go of the deadman, press it again and hold it, until it says "granted".
       5. python3 -m phoenix.sim2real.ros2_policy_node --config ${CONFIG} --onnx ${CKPT%.*}.onnx
     A policy node that runs before the press is refused.
-  * To stop: let go. The robot keeps its last posture and does not balance: take it.
+  * To stop: support the robot, then let go. The bridge keeps the last target and does not
+    balance. How the robot behaves then has only been simulated.
   * After that, after any other loss of control, or to restart any of these nodes:
       1. Zero command; one person on the robot's own remote; read the reason on the topic.
       2. Stop the policy node.
-      3. Robot held or down. Ctrl-C on the bridge, twice. Then a standing robot most likely
-         falls: it is unknown what the motors do when commands stop.
+      3. Support the robot, THEN stop the bridge (Ctrl-C twice). It is unknown what the
+         motors do when commands stop while the robot stands. They most likely go limp; this
+         was seen once, with the robot lying. The same holds if the bridge goes silent by
+         itself: support the robot first.
       4. Bring up again in the order above. Every run needs a new bridge and a new press.
     What the states mean, what is not known yet: docs/command_ownership.md
 EOF

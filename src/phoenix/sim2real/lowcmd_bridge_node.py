@@ -22,7 +22,7 @@ Safety posture (this is a hardware-actuation node — read carefully):
   not start without it. ``hold`` keeps the last target. ``lower`` (EXPERIMENTAL, gantry only)
   keeps it for a second and then lowers the robot to the folded pose. Ctrl-C, SIGTERM and a
   dropped terminal (SIGHUP) do the same. The process ends when the robot is down, with ``hold``
-  only at a second Ctrl-C or SIGTERM. A silent bridge most likely means limp motors.
+  only at a second Ctrl-C or SIGTERM. Support the robot first.
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
   silent. If LowState is older than ``watchdog_s``, control is lost: targets must not
   be clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
@@ -37,13 +37,15 @@ Safety posture (this is a hardware-actuation node — read carefully):
   then holds instead of lowering the robot against it. A bridge that finds another writer
   right after its own start withdraws.
 * **Tells the operator.** State and reason are on ``/phoenix/bridge_state``.
-* **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing, and only the
-  robot's own remote is left. When it runs again after more than ``watchdog_s``, control is
-  lost: whatever queued up meanwhile, targets and deadman alike, says nothing about now. If it froze while sending, that one
+* **Nothing guards the bridge itself.** While it is frozen or gone it sends nothing. It is
+  unknown what the motors do when commands stop while the robot stands. They most likely go
+  limp; this was seen once, with the robot lying. Only the robot's own remote is left. When it
+  runs again after more than ``watchdog_s``, control is lost: whatever queued up meanwhile,
+  targets and deadman alike, says nothing about now. If it froze while sending, that one
   command still gets out first: decided before the freeze, at ``kp``, clipped around the
-  posture of that time. Hold follows as soon as the present posture has been read, or at the
-  sixth tick with the old one, about 0.1 s later. Until then the bridge sends nothing, also
-  if a stop arrives: the motors have whatever command they had.
+  posture of that time. The first command after a loss follows as soon as the present posture
+  has been read, or at the sixth tick with the old one, about 0.1 s later. Until then the
+  bridge sends nothing, also if a stop arrives.
 * **Conservative default gains.** ``kp=25``, ``kd=0.5``. The Unitree stand
   example uses kp=60/kd=5 which is fine for stand but too stiff for a
   not-yet-tuned policy. Override via CLI if you know better for a given

@@ -22,7 +22,7 @@ Software only so far: nothing here has run on the robot. Code: `src/phoenix/sim2
 3. Let go of the deadman for at least half a second, then press and hold it: `granted: start the policy node, keep the deadman pressed`.
 4. Start the policy node: `driving`.
 5. To stop, let go. With `hold` the robot stays as it is, `lost (holding): ...`, and somebody has to take it. With `lower` it stands for 1 s, goes down in 2 s and stays folded: `lost (folded): ...`.
-6. For a new run: robot down or held, stop the policy node, restart the bridge, then again from step 2.
+6. For a new run: **support the robot first**, stop the policy node, restart the bridge, then again from step 2.
 
 **Ctrl-C, SIGTERM and a closed terminal** (SIGHUP) count as a loss of control:
 

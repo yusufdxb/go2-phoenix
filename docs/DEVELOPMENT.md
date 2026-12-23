@@ -157,7 +157,7 @@ Then:
 
 1. Zero command. One person holds the robot's own remote. Read the reason on `/phoenix/bridge_state`.
 2. Stop the policy node, and anything that publishes `/cmd_vel`.
-3. Somebody holds the robot, or it is down. Stop the bridge with Ctrl-C, with `hold` twice. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
+3. **Support the robot first**, also if the bridge has gone silent by itself. Then stop the bridge with Ctrl-C, with `hold` twice. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 4. Start again as [before every start](#before-every-start-of-the-motor-bridge): deadman node, state bridge, motor bridge, **release and press**, policy node.
 
 **Control may be lost at the start although nothing is wrong**, more likely on a loaded computer. The policy then does not drive, but that alone does not make a standing robot safe: before the first followed target
