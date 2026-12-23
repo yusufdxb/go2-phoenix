@@ -77,6 +77,11 @@ def bridge_module(monkeypatch):
 
     rclpy_node.Node = _Node
 
+    rclpy_executors = types.ModuleType("rclpy.executors")
+    rclpy_executors.SingleThreadedExecutor = None
+    rclpy_signals = types.ModuleType("rclpy.signals")
+    rclpy_signals.SignalHandlerOptions = None
+
     rclpy_qos = types.ModuleType("rclpy.qos")
 
     class _QoS:
@@ -104,7 +109,7 @@ def bridge_module(monkeypatch):
     class _Float64MultiArray:
         data: list = []
 
-    std_msgs_msg.Bool = _Bool
+    std_msgs_msg.Bool = std_msgs_msg.String = std_msgs_msg.UInt8 = _Bool
     std_msgs_msg.Float64MultiArray = _Float64MultiArray
 
     unitree = types.ModuleType("unitree_go")
@@ -134,6 +139,8 @@ def bridge_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "rclpy", rclpy)
     monkeypatch.setitem(sys.modules, "rclpy.node", rclpy_node)
     monkeypatch.setitem(sys.modules, "rclpy.qos", rclpy_qos)
+    monkeypatch.setitem(sys.modules, "rclpy.executors", rclpy_executors)
+    monkeypatch.setitem(sys.modules, "rclpy.signals", rclpy_signals)
     monkeypatch.setitem(sys.modules, "std_msgs", std_msgs)
     monkeypatch.setitem(sys.modules, "std_msgs.msg", std_msgs_msg)
     monkeypatch.setitem(sys.modules, "unitree_go", unitree)
@@ -166,6 +173,7 @@ def test_build_config_carries_cli_estop_timeout(bridge_module) -> None:
     args = argparse.Namespace(
         config=Path("configs/sim2real/deploy.yaml"),
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -187,6 +195,7 @@ def test_build_config_picks_up_topic_overrides(bridge_module, tmp_path) -> None:
     args = argparse.Namespace(
         config=deploy_yaml,
         live=True,
+        after_loss="lower",
         kp=30.0,
         kd=1.0,
         hold_kp=22.0,
@@ -205,6 +214,7 @@ def test_build_config_falls_back_to_defaults_on_missing_yaml(bridge_module, tmp_
     args = argparse.Namespace(
         config=tmp_path / "absent.yaml",
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -231,6 +241,7 @@ def test_build_config_reads_estop_timeout_from_yaml(bridge_module, tmp_path) -> 
     args = argparse.Namespace(
         config=deploy_yaml,
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,
@@ -248,6 +259,7 @@ def test_cli_estop_timeout_overrides_yaml(bridge_module, tmp_path) -> None:
     args = argparse.Namespace(
         config=deploy_yaml,
         live=False,
+        after_loss="hold",
         kp=25.0,
         kd=0.5,
         hold_kp=20.0,

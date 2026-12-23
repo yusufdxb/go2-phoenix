@@ -16,9 +16,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 #: Exit code of the observer when the nodes never got going.
 NOT_READY = 3
-#: The bridge's reason when /lowstate reached it before the first deadman message. That is a
-#: matter of discovery order at the start, tested by itself; any other early latch is a failure.
-STARTUP_LATCH = "bridge latching to hold: no /phoenix/estop publisher"
+#: What sends joint targets. The bridge refuses the press if it is there already.
+AFTER_THE_PRESS = ("policy",)
 
 
 def _end(processes) -> None:
@@ -26,6 +25,10 @@ def _end(processes) -> None:
     for p in processes:
         if p.poll() is None:
             p.send_signal(signal.SIGCONT)
+            p.terminate()
+    time.sleep(0.2)
+    for p in processes:  # the bridge would lower the robot first
+        if p.poll() is None:
             p.terminate()
     deadline = time.monotonic() + 3.0
     for p in processes:
@@ -108,7 +111,7 @@ def run(rmw, shim):
     ``nodes`` is {name: [module, *args]}; ``signals`` is [(name, signal)]. A run in which the
     host stalled the observer measured the host, not the nodes, and is repeated."""
 
-    def go(nodes, signals=(), expect_startup_latch=False, may_exit=(), prepare=None, **scenario):
+    def go(nodes, signals=(), press=True, may_exit=(), prepare=None, **scenario):
         schedule = shim.with_name("schedule")
         env = {
             **os.environ,
@@ -136,14 +139,19 @@ def run(rmw, shim):
                         stderr=open(shim.with_name(f"{name}.log"), "w"),
                     )
 
-            deadman_first = "deadman" in nodes and len(nodes) > 1
+            bridge = "bridge" in nodes and press
+            deadman_first = "deadman" in nodes and len(nodes) > 1 and not bridge
             order = {
                 "schedule": str(schedule),
                 "signals": [(name, int(s)) for name, s in signals],
                 "deadman_first": deadman_first,
+                "bridge": bridge,
                 **scenario,
             }
-            start(["deadman"] if deadman_first else nodes)
+            if deadman_first:
+                start(["deadman"])
+            else:
+                start([name for name in nodes if not bridge or name not in AFTER_THE_PRESS])
             observer = subprocess.Popen(
                 [sys.executable, str(HERE / "observer.py"), json.dumps(order)],
                 env=env,
@@ -170,13 +178,20 @@ def run(rmw, shim):
                     why = f"{errors[-300:]} {logs}"
                     continue
                 assert observer.returncode == 0, f"{errors[-2000:]} {logs}"
-                if STARTUP_LATCH in logs.get("bridge", "") and not expect_startup_latch:
-                    why = f"the bridge latched at the start {logs}"
-                    continue
                 later = (scenario.get("during") or {}).get("signals", ())
+                frozen = {n for n, _ in [*signals, *later]} | set(scenario.get("resume", ()))
                 signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
+                stalled = [
+                    n
+                    for n, text in logs.items()
+                    if "this node did not run for" in text and n not in frozen
+                ]
+                if stalled:
+                    # Nobody froze it: the host did. A node that stalls by itself does it every time.
+                    why = f"the host held up {stalled}"
+                    continue
                 died = [n for n, p in processes.items() if p.poll() is not None]
-                assert set(died) <= signalled, f"died: {died}"
+                assert set(died) <= signalled, f"died: {died} {[logs[n] for n in died]}"
             finally:
                 observer.kill()
                 observer.wait()

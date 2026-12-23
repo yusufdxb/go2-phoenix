@@ -20,7 +20,13 @@ AT = 1.0
 FROZEN_S = 2.0
 BACK = AT + FROZEN_S
 DURATION = BACK + 2.0
-HOLD, ACTIVE = (20.0, 0.0), 25.0
+ACTIVE = 25.0  # kp with control
+
+
+def let_go(commands) -> bool:
+    """Only hold and the ramp to the ground."""
+    return bool(commands) and {kp for kp, _ in commands} <= {20.0, 30.0}
+
 
 OTHERS = {
     "alive": {},
@@ -65,7 +71,8 @@ def after_waking(seen, name, frozen_s=FROZEN_S):
     after = [(t - woken, v) for t, v in seen[name] if t >= woken]
     before = [v for t, v in seen[name] if t < woken]
     old = bool(after and before and after[0][1] == before[-1])
-    if after and name != "estop" and after[0][1] != list(HOLD):
+    drives = after and name != "estop" and (name != "lowcmd" or after[0][1][0] == ACTIVE)
+    if drives:
         source = made_from(seen, after[0][1])
         old = source < woken - frozen_s + 0.05
         print(f"{name}: first after {1000 * after[0][0]:.1f} ms, from the input at {source:.3f} s")
@@ -98,7 +105,7 @@ def test_bridge_never_drives_again_after_a_freeze(run, policy, others) -> None:
     timeline(seen, "lowcmd")
     after = after_waking(seen, "lowcmd")
     assert after, "the bridge never came back"
-    assert {tuple(v) for v in after} == {HOLD}
+    assert let_go(after)
 
 
 @pytest.mark.parametrize("remote", ["alive", "dead", "dying", "released"])
@@ -205,7 +212,7 @@ def test_bridge_frozen_inside_its_tick_latches(run, policy) -> None:
     assert not [t for t, _ in seen["lowcmd"] if AT + 0.1 < t < woken - 0.05], "it never froze"
     after = [tuple(v) for t, v in seen["lowcmd"] if t > woken - 0.05]
     print("driven after waking for", sum(kp == ACTIVE for kp, _ in after) / 50, "s")
-    assert after and set(after) == {HOLD}
+    assert let_go(after)
 
 
 def test_bridge_that_starts_slowly_does_not_follow_the_dead(run, policy) -> None:
@@ -220,12 +227,12 @@ def test_bridge_that_starts_slowly_does_not_follow_the_dead(run, policy) -> None
         signals=[("policy", SIGKILL), ("deadman", SIGKILL)],
         resume=["bridge"],
         resume_after=0.3,
-        expect_startup_latch=True,
+        press=False,
         **BRIDGE_ALONE,
     )
     assert seen["lowcmd"], "the bridge never woke"
     print("driven for", sum(kp == ACTIVE for _, (kp, _) in seen["lowcmd"]) / 50, "s")
-    assert {tuple(v) for _, v in seen["lowcmd"]} == {HOLD}
+    assert let_go([v for _, v in seen["lowcmd"]])
 
 
 @pytest.mark.parametrize(
@@ -283,7 +290,8 @@ def test_bridge_that_alone_loses_the_robot_state_latches(run, policy) -> None:
     )
     assert {kp for t, (kp, _) in seen["lowcmd"] if t < AT} == {ACTIVE}
     late = {tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5}
-    assert late == {HOLD}
+    assert late and {kp for kp, _ in late} <= {20.0, 5.0}  # hold, then soft without a robot state
+    assert {kp for t, (kp, _) in seen["lowcmd"] if t > DURATION - 1.0} == {5.0}
     assert [v for t, v in seen["target"] if t > DURATION - 0.5], "the policy was to go on"
 
 
@@ -305,7 +313,7 @@ def test_a_bridge_frozen_around_its_last_check(run, policy, point, old) -> None:
     )
     after = [tuple(v) for t, v in seen["lowcmd"] if t >= seen["woken"]]
     assert [kp for kp, _ in after].count(ACTIVE) == old
-    assert {tuple(v) for v in after_waking(seen, "lowcmd")} == {HOLD}
+    assert let_go(after_waking(seen, "lowcmd"))
 
 
 @pytest.mark.parametrize(
@@ -365,7 +373,7 @@ def test_bridge_does_not_follow_the_old_target_of_a_policy_that_wakes(run, polic
     assert after_waking(seen, "target") == []
     after = [tuple(v) for t, v in seen["lowcmd"] if t > AT + 0.5]
     print("driven after the freeze for", sum(kp == ACTIVE for kp, _ in after) / 50, "s")
-    assert set(after) == {HOLD}
+    assert let_go(after)
 
 
 @pytest.mark.parametrize("stall_s", [0.17, 0.185, 0.2, 0.215])

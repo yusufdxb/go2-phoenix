@@ -383,8 +383,7 @@ def test_faults_during_motion_end_in_zero(monkeypatch, tmp_path, name) -> None:
                 # Nothing is fed any more; the runner stops and the bridge holds the joints.
                 assert runner.outcome == "policy_not_in_control"
                 late = [c for t, c in stack.sent if t > limit]
-                held = [d for t, d in stack.lowcmd if t > limit]
-                assert held and max(held) < 0.02
+                assert not stack.driven(limit) and stack.gains[-1][0] > limit
             else:
                 late = [c for t, c, latched in stack.fed if t > limit and not latched]
             assert not any(any(c) for c in late)
@@ -415,10 +414,9 @@ def test_a_replaced_policy_is_not_followed(stack) -> None:
     stack.fabric.pubs[topic].append("replacement")
     stack.fabric.every(50, lambda: stack.fabric.publish(topic, msg), "replacement")
     stack.fabric.run_for(0.5)
-    before = len(stack.lowcmd)
+    since = stack.fabric.now_ns
     stack.fabric.run_for(2.0)
-    assert stack.bridge._estop_latched
-    assert max(d for _, d in stack.lowcmd[before:]) < 0.02
+    assert stack.bridge._authority.lost and not stack.driven(since)
 
 
 def test_joint_targets_reach_the_right_motors(stack) -> None:
@@ -446,7 +444,7 @@ def test_teleop_during_a_sequence_stops_the_policy_and_the_player(stack) -> None
     assert runner.outcome == "other_cmd_vel_publisher"
     # Neither of them drives: the policy has latched and the bridge holds the joints.
     assert stack.policy._abort_reason == "cmd_vel_contention"
-    assert max(d for t, d in stack.lowcmd if t > stack.fabric.now_ns - 4 * NS) < 0.02
+    assert not stack.driven(stack.fabric.now_ns - 4 * NS)
 
 
 def test_second_player_neither_takes_over_nor_disturbs_the_first(stack) -> None:

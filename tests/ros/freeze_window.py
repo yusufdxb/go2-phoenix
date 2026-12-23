@@ -34,6 +34,7 @@ def node(which: str, point: str, args: list[str]) -> None:
     """The node under test. One line per control message: check, publish entry, publish return."""
     import importlib
 
+    from phoenix.sim2real.authority import Response
     from phoenix.sim2real.liveness import NodeLiveness
 
     module = importlib.import_module(f"phoenix.sim2real.{MODULES[which]}")
@@ -101,8 +102,8 @@ def node(which: str, point: str, args: list[str]) -> None:
         me, now = state["node"], time.monotonic_ns()
         me._liveness.away_s, me._liveness._ticks = None, (now, now)
         if which == "bridge":
-            me._estop_latched = False
-            me._states_since_waking = me._ticks_since_waking = 0
+            me._authority.lost, me._authority.granted = None, True
+            me._response = Response(20.0, 1.0, 0.02, "hold")
             me._last_estop_ns = me._last_state_ns = now
         else:
             me._estopped = False
@@ -123,13 +124,13 @@ def stopped(pid: int) -> bool:
 
 def measure(which: str, point: str, count: int, args: list[str]) -> dict:
     import rclpy
-    from observer import INPUTS, Feed, marked
+    from observer import INPUTS, RELEASED, Feed, marked
     from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     if which == "bridge":
         from unitree_go.msg import LowCmd as Out
 
-        topic, inputs = "/lowcmd_dry", ("lowstate", "target", "estop")
+        topic, inputs = "/lowcmd_dry", ("lowstate", "target", "estop", "button")
         read = lambda m: (m.motor_cmd[0].kp, round(m.motor_cmd[0].q, 6))  # noqa: E731
         driving = lambda v: v[0] == 25.0  # noqa: E731
     else:
@@ -164,6 +165,14 @@ def measure(which: str, point: str, count: int, args: list[str]) -> dict:
                 # The bridge must not see the robot before the deadman.
                 if feed.name == "lowstate" and time.monotonic() < born + 3:
                     continue
+                # The release, the press, and then the targets, for as long as it takes to start.
+                if which == "bridge" and time.monotonic() < born + 12:
+                    if feed.name == "target":
+                        continue
+                    if feed.name in RELEASED and time.monotonic() < born + 11:
+                        feed.msg = RELEASED[feed.name]()
+                    elif feed.name in RELEASED:
+                        feed.msg = INPUTS[feed.name][3]()
                 if time.monotonic() >= feed.due:
                     mark = feed.next()
                     if feed.name == marked(inputs):

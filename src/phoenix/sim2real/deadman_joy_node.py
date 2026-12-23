@@ -39,8 +39,9 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Joy
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, UInt8
 
+from phoenix.sim2real.authority import INPUT_TOPIC, UNKNOWN, operator_input
 from phoenix.sim2real.liveness import NodeLiveness
 from phoenix.sim2real.safety import deadman_should_estop
 from phoenix.sim2real.steady_timer import SteadyTimer
@@ -64,6 +65,7 @@ class DeadmanNode(Node):
 
         self._last_joy_time_ns: int | None = None
         self._button_held: bool = False
+        self._new_reading = False
         self._reported = False
         self._liveness = NodeLiveness(joy_timeout_s)
 
@@ -78,6 +80,7 @@ class DeadmanNode(Node):
         )
         self._sub = self.create_subscription(Joy, "/joy", self._on_joy, newest)
         self._pub = self.create_publisher(Bool, estop_topic, qos)
+        self._input_pub = self.create_publisher(UInt8, INPUT_TOPIC, qos)
         # Ticks faster than it publishes, so that a message is never taken for much older.
         self._alive_timer = SteadyTimer(self, 0.02, self._note_tick)
         self._timer = SteadyTimer(self, 1.0 / publish_rate_hz, self._tick)
@@ -96,6 +99,7 @@ class DeadmanNode(Node):
         if not self._liveness.usable():
             return
         self._last_joy_time_ns = self._liveness.arrival_ns()
+        self._new_reading = True
         if self._button_index < len(msg.buttons):
             self._button_held = bool(msg.buttons[self._button_index])
         else:
@@ -121,6 +125,18 @@ class DeadmanNode(Node):
                 f"this node did not run for {self._liveness.away_s:.2f} s: stop until restarted"
             )
         self._pub.publish(msg)
+        # The stop above also stands for "not heard yet". This one says what was really read, and
+        # only once per reading: a dropout must not make a short release look long.
+        read = operator_input(
+            self._last_joy_time_ns,
+            self._button_held,
+            now_ns,
+            self._joy_timeout_s,
+            self._liveness.usable(),
+        )
+        if self._new_reading or read == UNKNOWN:
+            self._new_reading = False
+            self._input_pub.publish(UInt8(data=read))
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:

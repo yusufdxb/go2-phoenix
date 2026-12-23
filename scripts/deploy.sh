@@ -49,30 +49,30 @@ Bring the deploy stack up on the Jetson (NOT from this script):
   * No-motors dry run:  ./scripts/dryrun_pipeline.sh
   * Before EVERY live start of the motor bridge, not only after a latch: no other
     controller active, robot supported or lying, one person on the robot's own remote.
-    The bridge sends hold at kp 20 about 1.3 s after its start even without a deadman,
-    and at once if the deadman says stop. Until then nothing commands the motors if the
-    previous controller has let go.
+    The bridge sends hold at kp 20 as soon as it hears the deadman node, or 1.3 s after its
+    start without one. Until then nothing commands the motors if the previous controller
+    has let go.
   * Live bringup, in this order:
       1. real deadman:  python3 -m phoenix.sim2real.deadman_joy_node
          (or wireless_estop_node). scripts/estop_publisher.sh is a bare
          heartbeat, NOT a deadman; do not use it for a live run.
       2. python3 -m phoenix.sim2real.lowstate_bridge_node
-      3. python3 -m phoenix.sim2real.lowcmd_bridge_node --live
-         (only after the GO2 is in low-level mode)
-      4. python3 -m phoenix.sim2real.ros2_policy_node --config ${CONFIG} --onnx ${CKPT%.*}.onnx
-    Hold the deadman before step 3: the bridge obeys the first "stop" for good.
-  * After a latch, or to restart any of these nodes:
-      1. Zero command; robot supported or lying; one person on the robot's own remote.
-      2. Stop the policy node FIRST. A latch does not stop it, and a restarted
-         bridge follows a running policy at once.
-      3. Support the robot, THEN stop the bridge. It is unknown what the motors do when
-         commands stop while the robot stands. They most likely go limp; this was seen
-         once, with the robot lying. The same holds if the bridge goes silent by itself:
-         support the robot first.
-      4. Bring up again in the order above. A restarted policy or deadman node always
-         needs a restarted bridge: the bridge latches on any replaced publisher.
-    On a loaded computer the bridge may latch at the start although nothing is wrong
-    (1 of 19 starts in a test). Hold does not carry a standing robot, so keep it
-    supported. Read the reason, then do all of the above again. Do not restart the
-    bridge alone.
+      3. python3 -m phoenix.sim2real.lowcmd_bridge_node --live --after-loss hold
+         (only after the GO2 is in low-level mode). "--after-loss lower" lowers the robot
+         after a loss of control instead: EXPERIMENTAL, gantry only, not decided yet.
+      4. ros2 topic echo /phoenix/bridge_state
+         Let go of the deadman, press it again and hold it, until it says "granted".
+      5. python3 -m phoenix.sim2real.ros2_policy_node --config ${CONFIG} --onnx ${CKPT%.*}.onnx
+    A policy node that runs before the press is refused.
+  * To stop: support the robot, then let go. The bridge keeps the last target and does not
+    balance. How the robot behaves then has only been simulated.
+  * After that, after any other loss of control, or to restart any of these nodes:
+      1. Zero command; one person on the robot's own remote; read the reason on the topic.
+      2. Stop the policy node.
+      3. Support the robot, THEN stop the bridge (Ctrl-C twice). It is unknown what the
+         motors do when commands stop while the robot stands. They most likely go limp; this
+         was seen once, with the robot lying. The same holds if the bridge goes silent by
+         itself: support the robot first.
+      4. Bring up again in the order above. Every run needs a new bridge and a new press.
+    What the states mean, what is not known yet: docs/command_ownership.md
 EOF

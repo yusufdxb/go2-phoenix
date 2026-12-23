@@ -11,6 +11,10 @@
 # tears down cleanly. All per-stage logs land under /tmp/dryrun_*.log;
 # samples land under /tmp/dryrun_samples.log; parquet path is printed.
 #
+# The heartbeat has no button, so the bridge never lets the policy drive: /lowcmd_dry shows hold.
+# To see the policy's targets there, start wireless_estop_node or deadman_joy_node instead, let
+# go of the deadman and press it before stage 4 (docs/command_ownership.md).
+#
 # This script never touches /lowcmd. The lowcmd_bridge default
 # publishes to /lowcmd_dry; the policy node only commands the bridge.
 # To go live, run lowcmd_bridge separately with --live AFTER the GO2

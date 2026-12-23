@@ -21,7 +21,7 @@ import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, JointState, Joy
-from std_msgs.msg import Bool, Float64MultiArray
+from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState, WirelessController
 
 STALL_S = 0.25
@@ -100,6 +100,8 @@ INPUTS = {
         lambda: Float64MultiArray(data=[0.1] * 12),
     ),
     "estop": ("/phoenix/estop", Bool, 10, lambda: Bool(data=False)),
+    # What a deadman node says next to "estop"; both released until the bridge has seen that.
+    "button": ("/phoenix/deadman_input", UInt8, 10, lambda: UInt8(data=2)),
     "remote": ("/wirelesscontroller", WirelessController, 50, lambda: WirelessController(keys=2)),
     "joy": ("/joy", Joy, 50, lambda: Joy(buttons=[0, 0, 0, 0, 1, 0])),
     "joints": ("/joint_states", JointState, 100, joints),
@@ -107,6 +109,8 @@ INPUTS = {
     "teleop": ("/cmd_vel", Twist, 20, twist),
 }
 RELEASED = {
+    "estop": lambda: Bool(data=True),
+    "button": lambda: UInt8(data=1),
     "remote": lambda: WirelessController(keys=0),
     "joy": lambda: Joy(buttons=[0] * 6),
 }
@@ -153,8 +157,10 @@ def main(
     ready_target=None,
     ready_outputs=None,
     resume=(),
+    bridge=False,
 ):
-    """If a deadman node is under test, it has to report a held button before anything else is
+    """If a ``bridge`` is under test, it gets a release and a press first, and then whatever sends
+    joint targets is started. Otherwise, if a deadman node is under test, it has to report a held button before anything else is
     started: until it hears the remote it says stop, and the bridge and the policy node obey for
     good. This process then prints a line, and reads the process ids for ``signals`` from stdin.
 
@@ -198,7 +204,27 @@ def main(
                     f.due = max(f.due + f.period, now)
             rclpy.spin_once(node, timeout_sec=0.002)
 
-    if deadman_first:
+    if bridge:
+        withheld = [f for f in feeds if f.name == "target"]
+        feeds[:] = [f for f in feeds if f.name != "target"]
+        said: list[str] = []
+        node.create_subscription(String, "/phoenix/bridge_state", lambda m: said.append(m.data), 10)
+
+        def wait_for(text):
+            spin_until(time.monotonic() + 40.0, lambda: said and text in said[-1])
+            if not said or text not in said[-1]:
+                print(f"the bridge never said {text!r}: {said[-1:]}", file=sys.stderr)
+                sys.exit(3)
+
+        held = [(f, f.msg) for f in feeds if f.name in RELEASED]
+        for f, _ in held:
+            f.msg = RELEASED[f.name]()
+        wait_for("press the deadman")
+        for f, msg in held:
+            f.msg = msg
+        wait_for("granted")
+        feeds += withheld
+    elif deadman_first:
         held = []
         waiting = node.create_subscription(
             Bool, "/phoenix/estop", lambda m: held.append(m.data), qos
@@ -214,14 +240,16 @@ def main(
 
     # The bridge latches hold if /lowstate arrives before the first deadman message, so the
     # robot stays silent until every reader of its state is up and has heard the deadman.
-    late = [f for f in feeds if f.name == "lowstate"]
-    feeds[:] = [f for f in feeds if f.name != "lowstate"]
+    # With a bridge it has been there since the press.
+    late = [f for f in feeds if f.name == "lowstate" and not bridge]
+    feeds[:] = [f for f in feeds if f not in late]
     spin_until(
         time.monotonic() + 40.0,
         lambda: all(f.pub.get_subscription_count() > 0 for f in feeds)
         and all(f.pub.get_subscription_count() >= lowstate_readers for f in late),
     )
-    spin_until(time.monotonic() + 1.5)
+    if late:
+        spin_until(time.monotonic() + 1.5)
     feeds += late
 
     awaited = seen if ready_outputs is None else {n: seen[n] for n in ready_outputs}

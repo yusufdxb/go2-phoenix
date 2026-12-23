@@ -2,6 +2,19 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-22: who commands the joints
+
+[How it works, what is known about the robot, and the checks for January](command_ownership.md).
+
+- **Control needs a release and a press of the deadman that the bridge has seen, once per bridge process, before the policy node starts.** No stall and no returning node gives
+  it back. Before, a held button was enough, and after a stall below 0.2 s the bridge followed the policy again by itself.
+- **What the robot does after a loss has to be chosen:** `--live` needs `--after-loss hold`, which keeps the last target, or `lower`, which lowers the robot after a second. `lower` is experimental. Both are proposals, tested in
+  simulation only. The old hold followed the measured posture, which does not carry a standing robot: in simulation it sinks by about 24 cm within a second.
+- After every gap in the output the bridge reads the posture again before it goes on, and it pushes no joint by more than 7.5 N m.
+- Another writer on `/lowcmd`: hold, no lowering against it. A bridge that comes second withdraws.
+- Ctrl-C, SIGTERM and a closed terminal count as a loss of control. The process ends when the robot is down, or at a second Ctrl-C.
+- The bridge says on `/phoenix/bridge_state` what it waits for or why it stopped.
+
 ## 2026-12-22: one old message after a freeze
 
 The entries below say that a node that wakes from a freeze latches, says stop or falls silent. **Not quite: the message it was sending when it froze still
@@ -17,7 +30,7 @@ gets out first.** At most one per topic after a freeze longer than the limit of 
   25 for 0.16 to 0.18 s.
 - The freeze tests allow exactly that one message and nothing else, and freeze both nodes on either side of their last check. The inputs change with every
   message, so the tests recognise the old one by its content and not by its time.
-- Documented, and still open: after a stall below the limit the bridge returns control to the policy by itself, without a stand-up.
+- Documented, and changed above: after a stall below the limit the bridge returns control to the policy by itself, without a stand-up.
 - [What it means for the robot](DEVELOPMENT.md#safety-semantics-on-the-deploy-path), measured with `tests/ros/freeze_window.py`.
 
 ## 2026-12-22: start of the bridge documented, one log line
@@ -67,7 +80,7 @@ on old states as new.
 - Log: four timing columns and a `.run.json`; `real_world/export_phm.py` writes PHM's format.
 - Policy node: a second `/cmd_vel` publisher latches `cmd_vel_contention`; `/phoenix/policy_state` reports each policy step.
 - Bridge: a replaced publisher latches hold as well, however long the pause, so a restarted policy or deadman node always
-  needs a restarted bridge. Procedure: [After a latch](DEVELOPMENT.md#after-a-latch).
+  needs a restarted bridge. Procedure: [After a loss of control](DEVELOPMENT.md#after-a-loss-of-control).
 - [docs/phm_stage1_recording.md](phm_stage1_recording.md), with smaller sequences compared and one drafted, not adopted.
 
 ## 2026-12-21: safety timeouts no longer depend on the wall clock

@@ -1,0 +1,22 @@
+{
+ "runs": 27,
+ "seconds_with_the_policy_in_control": 187.5,
+ "joint targets": {
+  "ticks": 54663,
+  "median_s": 0.0097,
+  "longest_s": 0.0489,
+  "over_0.2_s": 0
+ },
+ "deadman": {
+  "ticks": 54663,
+  "median_s": 0.0483,
+  "longest_s": 0.1031,
+  "over_0.2_s": 0
+ },
+ "robot state": {
+  "ticks": 54663,
+  "median_s": 0.0006,
+  "longest_s": 0.0017,
+  "over_0.2_s": 0
+ }
+}
