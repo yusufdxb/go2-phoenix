@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-751 unit tests pass torch-free and ROS-free by construction (5 more exercise
+753 unit tests pass torch-free and ROS-free by construction (5 more exercise
 the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-751 passed, 6 skipped, 186 deselected; the sixth skip needs
+753 passed, 6 skipped, 186 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -122,6 +122,8 @@ waits for new sensors: in the simulated ROS control was lost in 5 of 20 pauses o
 
 **Control never returns by itself**, however short the stall was. Either the bridge did not let go at all, or it takes a new run and a new press
 (`test_control_never_returns_by_itself_after_a_stall`).
+
+Every node logs a pause of its own of more than 0.1 s: `this node paused for 0.123 s until ...` (monotonic time).
 
 A node that cannot settle, because it keeps pausing for longer than its limit, uses no message at all. It logs the reason 3 s after its
 first tick and every 3 s after that.

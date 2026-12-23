@@ -20,7 +20,10 @@ follows targets after a gap only from the second one on.
 
 from __future__ import annotations
 
+import logging
 import time
+
+logger = logging.getLogger(__name__)
 
 SETTLE_S = 0.5
 #: How long after its first tick a node may take to settle before it says why, and how often then.
@@ -81,6 +84,9 @@ class NodeLiveness:
         self._check(now)
         if now - self._ticks[1] > PAUSE_S * 1e9:
             self.resumed_ns = now
+            if self.settled_ns is not None:
+                paused_s = (now - self._ticks[1]) / 1e9
+                logger.warning("this node paused for %.3f s until %.3f", paused_s, now / 1e9)
         for queue in self._deep:
             queue.advance(self._ticks[0])
         self._ticks = (self._ticks[1], now)

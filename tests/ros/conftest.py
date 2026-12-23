@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -37,6 +38,13 @@ def _end(processes) -> None:
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
+
+
+def _pauses(log: str, start: float) -> list[str]:
+    """What a node says about its own pauses (sim2real/liveness.py), from ``start`` on."""
+    short = re.findall(r"this node paused for ([0-9.]+) s until ([0-9.]+)", log)
+    long = re.findall(r"this node did not run for ([0-9.]+) s", log)
+    return [f"{s} s" for s, until in short if float(until) >= start] + [f"{s} s" for s in long]
 
 
 def _program(module: str) -> list[str]:
@@ -181,14 +189,17 @@ def run(rmw, shim):
                 later = (scenario.get("during") or {}).get("signals", ())
                 frozen = {n for n, _ in [*signals, *later]} | set(scenario.get("resume", ()))
                 signalled = {*may_exit, *(name for name, _ in [*signals, *later])}
-                stalled = [
-                    n
-                    for n, text in logs.items()
-                    if "this node did not run for" in text and n not in frozen
-                ]
+                start = json.loads(out.splitlines()[-1])["start"]
+                stalled = {
+                    n: pauses
+                    for n in processes
+                    if n not in frozen
+                    and (pauses := _pauses(shim.with_name(f"{n}.log").read_text(), start))
+                }
                 if stalled:
                     # Nobody froze it: the host did. A node that stalls by itself does it every time.
                     why = f"the host held up {stalled}"
+                    print("void run:", why)
                     continue
                 died = [n for n, p in processes.items() if p.poll() is not None]
                 assert set(died) <= signalled, f"died: {died} {[logs[n] for n in died]}"
@@ -202,6 +213,7 @@ def run(rmw, shim):
             if not result["stalls"]:
                 return result["seen"]
             why = "the host stalled the observer"
+            print("void run:", why)
         pytest.fail(f"nothing was measured in 4 runs: {why}")
 
     return go

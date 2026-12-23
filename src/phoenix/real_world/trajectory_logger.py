@@ -121,6 +121,11 @@ class TrajectoryLogger:
         self._writer: pq.ParquetWriter | None = None
         self._buffer: list[dict] = []
         self._rows_written = 0
+        # The first write loads libraries for 0.1 to 0.3 s. In the policy node that would be a pause of
+        # the control loop, 10 s into the run, and the bridge gives up control for less.
+        empty = {field.name: None for field in _SCHEMA}
+        table = pa.Table.from_pylist([empty], schema=_SCHEMA)
+        pq.write_table(table, pa.BufferOutputStream(), compression="zstd")
 
     def __enter__(self) -> TrajectoryLogger:
         return self

@@ -24,7 +24,9 @@ from sensor_msgs.msg import Imu, JointState, Joy
 from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState, WirelessController
 
-STALL_S = 0.25
+#: A run in which this process was held up for longer says nothing about the nodes: from a pause of
+#: 0.1 s on they change what they do.
+STALL_S = 0.1
 JOINTS = [
     f"{leg}_{part}_joint" for leg in ("FR", "FL", "RR", "RL") for part in ("hip", "thigh", "calf")
 ]
@@ -325,7 +327,7 @@ def main(
     relative = {k: [(t - start, x) for t, x in v] for k, v in seen.items()}
     relative["woken"] = woken
     relative["marks"] = [(t - start, mark) for t, mark in marks]
-    print(json.dumps({"stalls": stalls, "seen": relative}))
+    print(json.dumps({"stalls": stalls, "seen": relative, "start": start}))
 
 
 if __name__ == "__main__":

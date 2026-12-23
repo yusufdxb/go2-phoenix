@@ -56,3 +56,19 @@ def test_rows_written_property(tmp_path: Path) -> None:
     assert log.rows_written == 5
     log.close()
     assert log.rows_written == 5
+
+
+def test_the_slow_first_write_is_over_before_the_first_row(tmp_path: Path, monkeypatch) -> None:
+    """The first use of the writer loads libraries (0.1 to 0.3 s). In the policy node the 512th row
+    then stopped the control loop for as long."""
+    from phoenix.real_world import trajectory_logger
+
+    written = []
+    write = trajectory_logger.pq.write_table
+    monkeypatch.setattr(
+        trajectory_logger.pq,
+        "write_table",
+        lambda table, where, **kw: (written.append(table.schema), write(table, where, **kw)),
+    )
+    TrajectoryLogger(tmp_path / "log.parquet")
+    assert written == [trajectory_logger._SCHEMA] and not (tmp_path / "log.parquet").exists()
