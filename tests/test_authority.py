@@ -513,6 +513,16 @@ def test_what_is_missing_before_the_grant_is_refused_and_not_final(world, what) 
     assert "lost" in world.said()
 
 
+def test_targets_that_come_too_slowly_are_named(world) -> None:
+    bridge = _reach(world, "granted")
+    topic = world.stack.cfg["topics"]["joint_command"]
+    world.fabric.pubs[topic].append("slow")
+    for _ in range(5):
+        world.fabric.publish(topic, _target(world))
+        world.fabric.run_for(0.15)
+    assert "apart and are not followed" in world.said() and not world.active(bridge)
+
+
 def test_live_needs_an_explicit_choice(world, capsys) -> None:
     module = world.stack.modules["lowcmd_bridge_node"]
     with pytest.raises(SystemExit):

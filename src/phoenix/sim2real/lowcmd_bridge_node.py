@@ -26,7 +26,8 @@ Safety posture (this is a hardware-actuation node — read carefully):
 * **Requires /lowstate.** If the node has never seen a valid LowState, it stays
   silent. If LowState is older than ``watchdog_s``, control is lost: targets must not
   be clipped around an old posture. Its age counts from up to two ticks before it arrived, so a
-  pause of about 0.16 s can be enough, also of the bridge itself with every source alive.
+  pause of about 0.15 s can be enough, also of the bridge itself with every source alive. For
+  the policy node about 0.11 s can be enough: its first target after a gap is not used.
 * **Starts slowly on purpose.** For the first 0.5 s it takes no message and sends nothing: what waited in the queues may be from a node that has died since.
 * **Per-step delta clip.** Each motor's target is clipped to ``±0.175 rad``
   from the last measured joint position. Matches the ``_clip_to_limits``
@@ -160,6 +161,7 @@ class LowCmdBridge(Node):
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
         self._heard_target_ns: int | None = None  # the last one, used or not
+        self._late_targets = 0  # in a row, for the state text only
         self._targets_in_a_row = 0
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
@@ -277,8 +279,10 @@ class LowCmdBridge(Node):
             # abort then. It is as old as the stall and must not keep the watchdog quiet for
             # another round. The next one shows that the node runs.
             self._targets_in_a_row = 1
+            self._late_targets += 1
             return
         self._targets_in_a_row += 1
+        self._late_targets = 0
         self._last_cmd_phoenix = arr
         self._last_cmd_time_ns = arrival_ns
 
@@ -365,7 +369,7 @@ class LowCmdBridge(Node):
         elif missing:
             self._authority.forget()  # nothing is lost yet, but a press now would not count
         if self._last_target_unitree is not None and self._is_command_stale(now_ns):
-            self._lose("the joint targets stopped")
+            self._lose(f"the joint targets stopped, or came more than {GAP_S} s apart")
 
     def _may_follow(self, now_ns: int) -> bool:
         a = self._authority
@@ -418,6 +422,8 @@ class LowCmdBridge(Node):
             text += "New run: stop the policy node, restart this bridge, release and press."
         elif self._last_target_unitree is not None:
             text = "driving"
+        elif a.granted and self._late_targets > 1:
+            text = f"granted: joint targets come more than {GAP_S} s apart and are not followed"
         elif a.granted:
             text = "granted: start the policy node, keep the deadman pressed"
         else:

@@ -152,6 +152,7 @@ between. A deadman node that was restarted under a held button, a dropout of the
 | 20 % loss and 3 ms +- 3 ms delay on every packet | 40 min | 0 | |
 
 So once in 30 minutes over all three, **once in 20 minutes without packet loss**, on a desktop that is not real-time. The bridge counts ages from up to two ticks before a message, that is why a pause of 0.14 s can be enough.
+**This was measured before a pause of the policy node of about 0.11 s could end control** ([limits](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)); until then about 0.15 s were needed. So it may happen more often now. January check 3 has to measure it on the robot's computer.
 
 **Starts.** In that measurement 6 of 16 starts failed for good, because the bridge began before the deadman node was up or lost `/lowstate` in the first second. Both are now only refused until they are there. Measured again, with the bridge and
 the deadman node started within 2 s of each other in any order, then a release and a press ([data](evidence/2026-12-22_command_ownership/starts.jsonl)):
@@ -215,7 +216,7 @@ Order by risk; the first five need no standing robot.
 |---|---|---|---|
 | 1 | off or in sport mode, bridge dry | **Remote out of range:** `/wirelesscontroller` while the button is held, released, and while the remote is switched off or carried away with the button held | no message, or a constant one. If it sends "no button" and then "held" again, a dropout looks like a release and a press: **stop, the rule has to change** |
 | 2 | bridge dry | **Who else writes `/lowcmd`:** `ros2 topic info -v /lowcmd` with sport mode on and off | none in October with the motors off |
-| 3 | bridge dry, whole stack, at least 60 min in all | **How often control drops** without a fault, with the reasons from the state topic, and how many starts fail | below once per 60 min. More often: find the stall before anything else |
+| 3 | bridge dry, whole stack, at least 60 min in all | **How often control drops** on the robot's computer without a fault, with the reasons from the state topic, and how many starts fail. The rate from the desktop is older than the present limits | below once per 60 min. More often: find the stall before anything else |
 | 4 | lying folded, low-level mode, `--live --after-loss hold` | Start, no press, 10 s; press, no policy node, release; Ctrl-C | joints stay within 0.05 rad; the process ends |
 | 5 | lying folded | **When the motors go limp:** kill the bridge with -9 while it holds, `/lowstate` recorded at its full rate; the same with SIGSTOP for 0.1, 0.35 and 1 s | limp, and **how long after the last command**. If it is shorter than 0.35 s, a silence as with FastDDS drops the robot |
 | 6 | gantry, feet on the ground, rope takes over | **Does the clipped target carry the robot:** one fixed standing target at kp 25 with the clip of 0.175 rad | see [the open question](#open-question-the-clip-of-0175-rad). If not, no walking |

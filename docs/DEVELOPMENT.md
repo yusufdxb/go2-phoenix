@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-750 unit tests pass torch-free and ROS-free by construction (5 more exercise
+751 unit tests pass torch-free and ROS-free by construction (5 more exercise
 the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-750 passed, 6 skipped, 186 deselected; the sixth skip needs
+751 passed, 6 skipped, 186 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -115,8 +115,9 @@ For the robot that means:
 - **From the state bridge:** one old message on each of its two topics, `/imu/data` and `/joint_states`.
 - **From the player:** one old velocity command followed by zero.
 
-The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of 0.165 s can already end its control
-with every source alive, on the age of `/lowstate`, and from 0.18 s it always does (simulated, over the phases of the timers). In the review a
+The effective limits are tighter, because a message counts from up to two ticks before it arrived. A pause of the bridge of about 0.15 s can already end its control
+with every source alive, and from 0.18 s it always does (simulated, over the phases of the timers). **For a pause of the policy node about 0.11 s can be enough**, because the bridge does not use the first target after a gap and the policy node
+waits for new sensors: in the simulated ROS control was lost in 5 of 20 pauses of 0.11 s, 15 of 20 of 0.13 s and 20 of 20 of 0.14 s; before that rule in none of them. With real processes and 0.14 s it was 8 of 8, before 1 of 8. In the review a
 0.19 s freeze did.
 
 **Control never returns by itself**, however short the stall was. Either the bridge did not let go at all, or it takes a new run and a new press

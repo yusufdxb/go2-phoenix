@@ -140,7 +140,7 @@ the policy node, and the bridge's clip and hold. New:
 [before every start](DEVELOPMENT.md#before-every-start-of-the-motor-bridge).
 
 **Nothing here catches a frozen bridge.** It then sends nothing, whatever the player, the policy node and the deadman do. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. Only the robot's own remote is left, which is one more reason to hold it
-throughout. If the bridge runs again after more than 0.2 s, it has [lost control](DEVELOPMENT.md#after-a-loss-of-control); a pause of 0.165 s can be enough. One command from before the freeze can still get out first
+throughout. If the bridge runs again after more than 0.2 s, it has [lost control](DEVELOPMENT.md#after-a-loss-of-control); a pause of about 0.15 s can be enough, and about 0.11 s of the policy node. One command from before the freeze can still get out first
 ([details](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)).
 
 If the player is killed with SIGKILL, the policy is fed zero after 0.5 s; a new policy run would then not require a release first.
