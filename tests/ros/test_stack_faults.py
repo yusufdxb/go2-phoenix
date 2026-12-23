@@ -7,7 +7,7 @@ software commands, not what a robot does with it.
 
 from __future__ import annotations
 
-from signal import SIGKILL, SIGSTOP, SIGTERM
+from signal import SIGHUP, SIGKILL, SIGSTOP, SIGTERM
 
 import pytest
 
@@ -114,6 +114,13 @@ def test_release_during_a_frozen_bridge_is_obeyed_when_it_wakes(stack) -> None:
     frozen = [t for t, _ in seen["lowcmd"] if AT + 0.1 < t < AT + 1.5]
     assert not frozen  # nothing in this stack can stop the motors while the bridge is frozen
     assert let_go(commands(seen, AT + 1.5 + 0.3))
+
+
+def test_a_closed_terminal_does_not_silence_the_bridge(stack) -> None:
+    """A dropped SSH session sends SIGHUP: control is lost, and the bridge goes on sending."""
+    seen = stack(offset=NO_STEP, signals=[("bridge", SIGHUP)])
+    assert_active_before(seen)
+    assert let_go(commands(seen, AT + FAST_S))
 
 
 # ---------------------------------------------- duplicate writers and authority

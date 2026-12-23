@@ -103,3 +103,28 @@ now repeats a run in which a node reports a stall that no test caused, at most f
 
 Changed with the rule itself, before that run: `test_control_returns_by_itself_after_a_stall_below_the_limit` pinned the behaviour that the owner has now ruled out and became
 `test_control_never_returns_by_itself_after_a_stall`. Everywhere else "hold" meant kp 20 at the measured 0.0 rad and now means kp 20 or 30, never 25. Tests with a bridge now start with a release and a press.
+
+## After the independent review of commit 870f26d
+
+The review found no way to drive without a new release and press, or after a loss. It found that the response after a loss could push hard: released, frozen for 0.5 s during the ramp, robot collapsed, and the bridge went on with the old ramp
+at kp 30 with an error of 0.95 rad, about 28 N m. The test for this case only looked at the first gap. Reproduced with real processes, then changed:
+
+- S2, new: **the posture is read again after every gap in the output of more than 0.1 s**, in every phase, and the course starts anew from there. A frame that took more than 0.05 s from the decision to the call that sends it is not sent.
+- S2, new: **no target is further from the measured joint than 7.5 N m allow** at the gain in use (0.375 rad at kp 20, 0.25 rad at kp 30), also before the first followed target.
+- S2, new: with `/lowstate` older than 0.5 s the gains are kp 5, kd 2. After it comes back the course starts anew.
+- S2 is chosen at the start: `--after-loss hold` (no ramp) or `lower`; `--live` refuses to start without it.
+- S6: SIGHUP is a request to stop, and never the second one that ends the process at once. With `hold` only a second SIGINT or SIGTERM ends it.
+- R3: a missing deadman node or `/lowstate` before the grant is refused, not final. After the grant everything stays final.
+
+New expected results, fixed before the second series:
+
+| | Claim | Bound |
+|---|---|---|
+| E10 | Push after a loss, kp times the distance to the real joint, from the second frame after a gap on | 7.5 N m, plus what a joint moves between two states |
+| E11 | SIGHUP while driving | the process goes on, no active frame after 0.3 s |
+| E12 | Deadman node and bridge started within 2 s of each other in any order, then a release and a press | drives; the number is the result |
+
+E7 does not count steps after a gap, without a posture, or when the gains change: the limit of the push changes with them.
+
+Second series: 52 runs per scenario and middleware, 104 for a robot that collapses while the bridge is frozen, 40 starts each without load, with 20 % packet loss, and on two cores shared with four busy processes. Hold and lower take turns.
+The first series (`races.jsonl`) was made with 870f26d. The random orders were repeated with E10 and with robots that collapse at any time.

@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-638 unit tests pass torch-free and ROS-free by construction (5 more exercise
-the torch path when torch is installed; 184 are marked `sim`/`ros` and deselected
+726 unit tests pass torch-free and ROS-free by construction (5 more exercise
+the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-638 passed, 6 skipped, 184 deselected; the sixth skip needs
+726 passed, 6 skipped, 186 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -90,8 +90,8 @@ mode; it is not evidence about the robot.
 
 A node whose ticks pause for longer than its shortest timeout (bridge and policy node 0.2 s, deadman nodes 0.5 s, state bridge 0.2 s)
 does not trust anything that queued up meanwhile. The bridge gives up control, the policy node latches, a deadman node says stop, the state bridge
-falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, it sends nothing and nothing in this repository
-catches that. The motors most likely [go limp](command_ownership.md#what-the-robot-does-without-a-policy).
+falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, it sends nothing, and
+nothing in this repository catches that. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 
 **One old message can still get out when a frozen node wakes**: the one it was sending when it froze. No check inside the process can call it
 back. **After a freeze longer than the node's limit** there was at most one per topic, decided before the freeze, and the first message out: 0 second messages in 6320 freezes, which
@@ -108,7 +108,7 @@ For the robot that means:
 
 - **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
   freeze, not of the present one. Then the last target at hold gains, clipped to 0.175 rad around the present posture. The bridge waits for that posture for five ticks. **During the wait
-  it sends nothing, also if a stop arrives.** If `/lowstate` is gone, hold comes with the sixth tick, about 0.1 s after waking, around the posture from before the freeze.
+  it sends nothing, also if a stop arrives.** It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. If `/lowstate` is gone, hold comes with the sixth tick, about 0.1 s after waking, around the posture from before the freeze.
 - **From the policy node:** one target. The bridge has given up control by then, or never had it: it follows a stream of targets from the fifth on.
 - **From a deadman node:** one old "held", then "stop". It can only matter if the bridge has not given up yet, after a freeze of 0.5 to 0.8 s.
 - **From the state bridge:** one old message on each of its two topics, `/imu/data` and `/joint_states`.
@@ -146,15 +146,23 @@ policy wants, without a deadman. The robot's own remote is the only stop that do
 
 ### After a loss of control
 
-The bridge gives up control for good on a stop, targets older than 0.2 s, a lost deadman, a second or replaced publisher, a stale `/lowstate`, or after it was frozen itself. It
-keeps the last target for 1 s, lowers the robot to the folded pose in 2 s and holds that. Then:
+The bridge gives up control for good on a stop, targets older than 0.2 s, a lost deadman, a second or replaced publisher, a stale `/lowstate`, a closed terminal, or after it was frozen itself. What the robot does then is chosen at the start,
+and `--live` refuses to start without the choice:
+
+- `--after-loss hold` keeps the last target.
+- `--after-loss lower` keeps it for 1 s and then lowers the robot to the folded pose in 2 s. **Experimental, gantry only: a proposal that was tested in simulation only** and that the owner of the robot has to
+  [decide on](command_ownership.md#what-can-go-wrong).
+
+Then:
 
 1. Zero command. One person holds the robot's own remote. Read the reason on `/phoenix/bridge_state`.
 2. Stop the policy node, and anything that publishes `/cmd_vel`.
-3. Stop the bridge with Ctrl-C. It ends when the robot is folded. A second Ctrl-C ends it at once, and a standing robot most likely falls.
+3. Somebody holds the robot, or it is down. Stop the bridge with Ctrl-C, with `hold` twice. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 4. Start again as [before every start](#before-every-start-of-the-motor-bridge): deadman node, state bridge, motor bridge, **release and press**, policy node.
 
-**Control may be lost at the start although nothing is wrong**, more likely on a loaded computer. That is the safe direction. Find out what loads the computer and start again.
+**Control may be lost at the start although nothing is wrong**, more likely on a loaded computer. The policy then does not drive, but that alone does not make a standing robot safe: before the first followed target
+the bridge only holds the posture that it found, with at most 7.5 N m per joint, and that has never been tried on the robot. So the robot has to be supported at every start. Find out what loads the computer and start again. A
+missing deadman node or `/lowstate` before the grant is not a loss: the bridge says what is missing and waits.
 
 A restarted policy or deadman node needs a restarted bridge every time, however long the pause: the bridge recognises publishers by identity. A killed node also stays in the ROS
 graph for up to about 20 s.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the GO2 does in MuJoCo for each way the motor bridge can answer a loss of control.
 
-    python3 scripts/sim_fault_response.py --xml .../unitree_go2/go2.xml --onnx policy.onnx
+    PYTHONPATH=src python3 scripts/sim_fault_response.py --xml .../unitree_go2/go2.xml --onnx policy.onnx
 
 Simulation only. ``--xml`` is the MuJoCo Menagerie model of the GO2 (not in this repository),
 ``--onnx`` the 45-input walking policy of docs/evidence/2026-10-20_abc_hardware, arm A (not public).
@@ -19,27 +19,35 @@ import math
 import mujoco
 import numpy as np
 
+from phoenix.sim2real.authority import Response
+from phoenix.sim2real.motor_crc import PHOENIX_FOR_MOTOR
+
+#: The bridge counts in Unitree's motor order, this script in the policy's.
+MOTOR = np.array([PHOENIX_FOR_MOTOR[k] for k in range(12)])
 JOINTS = [
     f"{leg}_{part}_joint" for part in ("hip", "thigh", "calf") for leg in "FL FR RL RR".split()
 ]
 DEFAULT = np.array([0.1, -0.1, 0.1, -0.1, 0.8, 0.8, 1.0, 1.0, -1.5, -1.5, -1.5, -1.5])
-#: The folded pose of Unitree's go2_stand_example.
-FOLDED = np.array([0.0, 0.0, 0.0, 0.0, 1.36, 1.36, 1.36, 1.36, -2.65, -2.65, -2.65, -2.65])
 TORQUE = np.array([23.7] * 8 + [45.4] * 4)
 SCALE = np.r_[np.full(3, 0.2), np.ones(3), np.ones(3), np.ones(12), np.full(12, 0.05), np.ones(12)]
 TICK = 0.02
 RESPONSES = {
     "retarget": "target = measured posture on every tick, kp 20 kd 1 (the hold until now)",
     "hold_entry": "target = posture measured at the loss, stays, kp 20 kd 1 (as in the recordings)",
-    "hold": "last commanded target stays, kp 20 kd 1",
-    "hold_sit": "the same for 1 s, then a 2 s ramp to the folded pose, kp 30 kd 1.5",
-    "sit": "ramp to the folded pose at once",
+    "bridge_hold": "what the bridge sends with --after-loss hold",
+    "bridge_lower": "the same with --after-loss lower",
+    "bridge_lower_frozen": "lower, but nothing is sent from 1.5 to 2 s and the motors go limp",
     "damp": "kp 0 kd 2",
     "limp": "no torque: what silence did on the robot, reported once, lying",
     "last": "last command stays in the motors, kp 25 kd 0.5: what silence would do otherwise",
 }
 #: A second writer that holds a stand at kp 60 kd 5: how much of each 20 ms tick is ours.
-OTHERS = {"other_500hz": 0.1, "other_50hz": 0.5}
+OTHERS = {
+    "other_500hz": 0.1,
+    "other_50hz": 0.5,
+    "other_500hz_unseen": 0.1,
+    "other_50hz_unseen": 0.5,
+}
 
 
 class Robot:
@@ -112,29 +120,40 @@ class Robot:
             mujoco.mj_step(self.m, self.d)
 
 
-def answer(name, t, held, entry, q):
-    """(target, kp, kd) at ``t`` seconds after the loss."""
+class Bridge:
+    """The shipped response, fed like in the bridge."""
 
-    def fold(since):
-        a = min(1.0, max(0.0, since / 2.0))
-        a = a * a * (3 - 2 * a)
-        return held + a * (FOLDED - held), 30.0, 1.5
+    def __init__(self, held, mode, others) -> None:
+        self.response = Response(20.0, 1.0, TICK, mode)
+        self.response.drove(held[MOTOR].astype(np.float32), 0)
+        self.response.lost(0)
+        self.others = others
 
-    if name == "retarget":
-        return q, 20.0, 1.0
-    if name == "hold_entry":
-        return entry, 20.0, 1.0
-    if name == "hold":
-        return held, 20.0, 1.0
-    if name == "hold_sit":
-        return (held, 20.0, 1.0) if t < 1.0 else fold(t - 1.0)
-    if name == "sit":
-        return fold(t)
-    if name == "damp":
-        return q, 0.0, 2.0
-    if name == "limp":
-        return q, 0.0, 0.0
-    return held, 25.0, 0.5
+    def __call__(self, t, robot):
+        now = round((t + TICK) * 1e9)
+        up = float(robot.rotation()[2, 2])
+        command = self.response.command(now, robot.q[MOTOR], now, up, self.others)
+        if command is None:
+            return robot.q, 0.0, 0.0
+        target = np.empty(12)
+        target[MOTOR] = command[0]
+        return target, *command[1:]
+
+
+def answer(name, entry, held, others):
+    """A function of the time since the loss and the robot: (target, kp, kd)."""
+    if name.startswith("bridge"):
+        bridge = Bridge(held, "hold" if name == "bridge_hold" else "lower", others)
+        if name != "bridge_lower_frozen":
+            return bridge
+        return lambda t, r: (r.q, 0.0, 0.0) if 1.5 <= t < 2.0 else bridge(t, r)
+    return {
+        "retarget": lambda t, r: (r.q, 20.0, 1.0),
+        "hold_entry": lambda t, r: (entry, 20.0, 1.0),
+        "damp": lambda t, r: (r.q, 0.0, 2.0),
+        "limp": lambda t, r: (r.q, 0.0, 0.0),
+        "last": lambda t, r: (held, 25.0, 0.5),
+    }[name]
 
 
 def run(robot, response, command, phase, clip, other=None, seconds=5.0) -> dict:
@@ -147,12 +166,13 @@ def run(robot, response, command, phase, clip, other=None, seconds=5.0) -> dict:
             target = np.clip(target, q - clip, q + clip)
         robot.step(target, 25.0, 0.5)
     held, entry, z0 = target, robot.q, robot.d.qpos[2]
-    z, tilt, speed, torque, moved = [], [], [], [], []
+    z, tilt, speed, torque, moved, push = [], [], [], [], [], []
+    # With "unseen" the bridge does not know about the other writer.
+    respond = answer(response, entry, held, other is not None and "unseen" not in other)
     for i in range(round(seconds / TICK)):
-        robot.step(
-            *answer(response, i * TICK, held, entry, robot.q),
-            ours=OTHERS.get(other, 1.0),
-        )
+        target, kp, kd = respond(i * TICK, robot)
+        push.append(float(kp * np.abs(target - robot.q).max()))
+        robot.step(target, kp, kd, ours=OTHERS.get(other, 1.0))
         torque.append(float(np.abs(robot.d.qfrc_applied[robot.vi]).max()))
         moved.append(float(np.abs(robot.q - entry).max()))
         z.append(robot.d.qpos[2])
@@ -173,6 +193,7 @@ def run(robot, response, command, phase, clip, other=None, seconds=5.0) -> dict:
         "height_end_m": round(float(z[-1]), 3),
         "max_tilt_deg": round(max(tilt), 1),
         "max_torque_nm": round(max(torque), 1),
+        "max_push_nm": round(max(push), 1),
         "end_tilt_deg": round(tilt[-1], 1),
     }
 
@@ -195,13 +216,16 @@ def main() -> None:
     p.add_argument("--friction", type=float, default=0.3, help="joint friction in N m")
     p.add_argument("--phases", type=int, default=20, help="moments within the gait")
     p.add_argument(
-        "--clip", type=float, default=0.0, help="clip targets around the measured posture, rad"
+        "--clip",
+        type=float,
+        default=0.175,
+        help="limit of the policy's targets around the measured posture before the loss, rad; 0: none",
     )
     args = p.parse_args()
     robot = Robot(args.xml, args.onnx, args.friction)
     for command in ((0.0, 0.0, 0.0), (0.3, 0.0, 0.0), (0.0, 0.0, 0.5)):
         cases = [(r, None) for r in RESPONSES]
-        cases += [(r, o) for o in OTHERS for r in ("hold", "hold_sit")]
+        cases += [("bridge_lower", o) for o in OTHERS]
         for response, other in cases:
             rows = [
                 run(robot, response, command, 0.05 * k, args.clip, other)

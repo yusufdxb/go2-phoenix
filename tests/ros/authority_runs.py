@@ -39,10 +39,13 @@ UDP_ONLY = """<?xml version="1.0" encoding="UTF-8" ?>
 SCENARIOS = (
     "two sources", "two bridges", "second bridge", "bridge restarted", "deadman restarted",
     "policy replaced", "bridge frozen at the press", "bridge frozen at the first target",
-    "clock step at the press", "clock step at the loss",
+    "clock step at the press", "clock step at the loss", "collapsed while frozen", "terminal gone",
+    "start",
 )  # fmt: skip
 #: The longest that targets of two sources may be followed: 0.2 s between two looks at the graph.
 MIXED_S = 0.3
+#: The most that a joint may be pushed after a loss, plus a percent of rounding.
+PUSH_NM = 7.6
 SLOW = ("two sources", "policy replaced", "deadman restarted")  # a limit of 1.0 s instead of 0.3 s
 
 
@@ -92,6 +95,7 @@ class Run:
         self.scenario, self.seed = scenario, seed
         self.rng = random.Random(f"{scenario} {seed}")
         self.tmp = Path(tempfile.mkdtemp())
+        self.after_loss = ("--after-loss", "hold" if seed % 3 == 0 else "lower")
         self.env = dict(os.environ)
         self.schedule = None
         if scenario.startswith("clock"):
@@ -105,11 +109,11 @@ class Run:
         for name, module, args in (
             ("deadman", "wireless_estop_node", []),
             ("deadman 2", "wireless_estop_node", []),
-            ("bridge", "lowcmd_bridge_node", ["--kp", str(FIRST)]),
+            ("bridge", "lowcmd_bridge_node", ["--kp", str(FIRST), *self.after_loss]),
             (
                 "bridge 2",
                 "lowcmd_bridge_node",
-                ["--kp", str(SECOND), "--hold-kp", str(SECOND_HOLD)],
+                ["--kp", str(SECOND), "--hold-kp", str(SECOND_HOLD), *self.after_loss],
             ),
             ("source", "source", ["0.1"]),
             ("source 2", "source", [str(SECOND_TARGET)]),
@@ -152,8 +156,8 @@ class Run:
                 0.0,
             ],
         ]
-        for i in range(12):
-            self.feeds[0][1].motor_state[i].q = (0.0, 0.8, -1.5)[i % 3]
+        self.pose((0.0, 0.8, -1.5))
+        self.collapsed = None
         self.remote = self.feeds[1][1]
         self.frames: list = []
         self.states: list = []
@@ -221,6 +225,8 @@ class Run:
 
     def go(self) -> dict:
         rng, name = self.rng, self.scenario
+        if name == "start":
+            return self.start_in_any_order()
         self.start("deadman")
         self.spin(1.0)
         self.start("bridge")
@@ -291,6 +297,15 @@ class Run:
             limits.append((self.kill("source") + 1.0, (FIRST,), "a new policy node"))
             self.spin(rng.uniform(0.0, 0.3))
             self.start("source 2")
+        elif name == "terminal gone":
+            limits.append((self.signal_bridge(signal.SIGHUP) + 0.3, (FIRST,), "the hangup"))
+        elif name == "collapsed while frozen":
+            self.press(False)
+            self.spin(rng.uniform(0.0, 3.5))
+            self.signal_bridge(signal.SIGSTOP)
+            self.pose((0.0, 1.3, -2.6))
+            self.spin(rng.uniform(0.12, 0.8))
+            self.collapsed = self.signal_bridge(signal.SIGCONT)
         elif name == "clock step at the loss":
             before = rng.random() < 0.5
             if before:
@@ -333,6 +348,35 @@ class Run:
             "robot_and_remote_paused_s": round(self.longest_pause, 3),
         }
 
+    def signal_bridge(self, number) -> float:
+        self.children["bridge"].send_signal(number)
+        return time.monotonic()
+
+    def pose(self, leg) -> None:
+        for i in range(12):
+            self.feeds[0][1].motor_state[i].q = leg[i % 3]
+        self.leg = leg
+
+    def start_in_any_order(self) -> dict:
+        """Deadman node and bridge within 2 s of each other. Does a release and a press get it driving?"""
+        gap = self.rng.uniform(-2.0, 2.0)
+        for name in ("deadman", "bridge") if gap > 0 else ("bridge", "deadman"):
+            self.start(name)
+            self.spin(abs(gap) if name == ("deadman" if gap > 0 else "bridge") else 0.0)
+        ready = self.spin(10.0, lambda: self.said("press the deadman") or self.said("lost"))
+        if ready and not self.said("lost"):
+            self.press(True)
+            self.spin(3.0, lambda: self.said("granted") or self.said("lost"))
+            self.start("source")
+            self.spin(5.0, lambda: self.said("driving") or self.said("lost"))
+        return {
+            "scenario": "start",
+            "seed": self.seed,
+            "bridge_after_deadman_s": round(gap, 2),
+            "drove": self.said("driving"),
+            "state": self.states[-1][:110] if self.states else None,
+        }
+
     # --- the judge
 
     def judge(self, limits, frozen, woken) -> dict:
@@ -356,14 +400,30 @@ class Run:
             first_other = next((i for i, k in enumerate(after) if k != FIRST), len(after))
             if woken - frozen > 0.25 and first_other > 1:
                 bad.append(f"{first_other} active frames after waking")
+        push = 0.0
+        if self.collapsed is not None:
+            # The first frame can be the one that was being sent when the process froze.
+            after = [f for f in self.frames if f[0] > self.collapsed][1:]
+            push = max(
+                k * abs(x - y) for _, k, q in after for x, y in zip(q, self.leg, strict=True)
+            )
+            if push > PUSH_NM:
+                bad.append(f"E10 push of {push:.1f} N m")
+        if self.scenario == "terminal gone" and self.children["bridge"].poll() is not None:
+            bad.append("the bridge ended")
         gap = step = 0.0
-        if self.scenario not in ("two bridges", "second bridge", "bridge restarted"):
+        if self.scenario not in (
+            "collapsed while frozen",
+            "two bridges",
+            "second bridge",
+            "bridge restarted",
+        ):
             quiet = (frozen, woken + 0.15) if woken else (0.0, 0.0)
             rest = [f for f in self.frames if not quiet[0] <= f[0] <= quiet[1]]
             for a, b in zip(rest, rest[1:], strict=False):
                 if not (a[0] < quiet[0] < b[0]):
                     gap = max(gap, b[0] - a[0])
-                if FIRST not in (a[1], b[1]):
+                if a[1] == b[1] != FIRST:  # with the gains the limit of the push changes as well
                     step = max(step, max(abs(x - y) for x, y in zip(a[2], b[2], strict=True)))
             if gap > 0.1 and not bad:
                 bad.append(f"E7 silent for {gap:.2f} s")
@@ -396,6 +456,7 @@ class Run:
             "drove": [kp for kp, times in drove.items() if times],
             "frozen_s": round(woken - frozen, 3) if woken else None,
             "longest_gap_s": round(gap, 3),
+            "push_after_collapse_nm": round(push, 2) if self.collapsed else None,
             "state": self.states[-1][:110] if self.states else None,
         }
 

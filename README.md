@@ -49,15 +49,15 @@ Reviews in December found real defects in the deploy nodes. These fixes are merg
 
 - **Old commands** ([#17](https://github.com/yusufdxb/go2-phoenix/pull/17)). After a full freeze, one old target could still drive the joints for up to 0.2 s. After a policy node had stalled for just under 0.2 s, it could be two.
 
-- **Who has control** ([how it works](docs/command_ownership.md)). After a short stall, the bridge handed control back to the policy by itself, and its hold did not carry a standing robot. Now every start needs the operator to release the button and press it again, and after a loss of control the bridge lowers the robot to the ground.
+- **Who has control** ([how it works](docs/command_ownership.md)). After a short stall, the bridge handed control back to the policy by itself. Its hold also did not carry a standing robot: in simulation it sinks by about 24 cm within a second ([evidence](docs/evidence/2026-12-22_command_ownership/sim_responses.jsonl)). Now every start needs the operator to release the button and press it again, and the operator chooses at the start what the robot does after a loss of control.
 
 **Do not run this version on a robot.** Three points are open on `main`:
 
-- **The lowering is a proposal.** It is a new motion after a fault, tested in simulation only. The owner decides on it before any use on the robot.
+- **What the robot does after a loss of control is a proposal.** It either keeps its last target or is lowered to the ground. Both were tested in simulation only, and the owner decides before any use on the robot.
 - **One old command still gets through.** It is the one that a node was already sending when it froze. No check inside the node can stop it.
-- **The bridge may cut its targets too tightly to carry the robot.** In simulation the October policy stands at 16 cm instead of 32 cm with this limit. This has to be measured on the robot.
+- **The bridge may cut its targets too tightly to carry the robot.** In simulation the October walking policy stands at 16 cm instead of 32 cm with this limit if the joints have little friction, and at 27 to 30 cm with more. This has to be measured on the robot.
 
-The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, it sends nothing. The motors then most likely go limp, and nothing in this repository catches that.
+The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, it sends nothing, and nothing in this repository catches that. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 
 ## Reproduce
 

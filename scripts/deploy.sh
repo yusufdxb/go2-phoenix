@@ -55,18 +55,19 @@ Bring the deploy stack up on the Jetson (NOT from this script):
          (or wireless_estop_node). scripts/estop_publisher.sh is a bare
          heartbeat, NOT a deadman; do not use it for a live run.
       2. python3 -m phoenix.sim2real.lowstate_bridge_node
-      3. python3 -m phoenix.sim2real.lowcmd_bridge_node --live
-         (only after the GO2 is in low-level mode)
+      3. python3 -m phoenix.sim2real.lowcmd_bridge_node --live --after-loss hold
+         (only after the GO2 is in low-level mode). "--after-loss lower" lowers the robot
+         after a loss of control instead: EXPERIMENTAL, gantry only, not decided yet.
       4. ros2 topic echo /phoenix/bridge_state
          Let go of the deadman, press it again and hold it, until it says "granted".
       5. python3 -m phoenix.sim2real.ros2_policy_node --config ${CONFIG} --onnx ${CKPT%.*}.onnx
     A policy node that runs before the press is refused.
-  * To stop: let go. The robot stands for 1 s, sits down in 2 s and stays folded.
+  * To stop: let go. The robot keeps its last posture and does not balance: take it.
   * After that, after any other loss of control, or to restart any of these nodes:
       1. Zero command; one person on the robot's own remote; read the reason on the topic.
       2. Stop the policy node.
-      3. Ctrl-C on the bridge. It ends when the robot is folded. A second Ctrl-C ends it at
-         once, and a standing robot most likely falls.
+      3. Robot held or down. Ctrl-C on the bridge, twice. Then a standing robot most likely
+         falls: it is unknown what the motors do when commands stop.
       4. Bring up again in the order above. Every run needs a new bridge and a new press.
     What the states mean, what is not known yet: docs/command_ownership.md
 EOF

@@ -128,7 +128,7 @@ the policy node, and the bridge's clip and hold. New:
 - It starts only after 1.5 s in which nobody else published `/cmd_vel`, and 1 s in which the deadman was held and every check was good. The
   policy must have reported steps of the expected run all that time and through the 5 s stand; joint targets alone do not count, because
   the policy node also sends its default pose while it waits for sensors.
-- One policy run plays one sequence. Releasing the deadman ends the policy run and the control of the bridge, which sits the robot down. The next recording needs both
+- One policy run plays one sequence. Releasing the deadman ends the policy run and the control of the bridge. What the robot does then depends on `--after-loss`: with `hold` somebody has to take it. The next recording needs both
   started again, with a new press, in the order of [After a loss of control](DEVELOPMENT.md#after-a-loss-of-control).
 - It refuses to start without `--live`, today's date, a named remote holder, the taped floor, a preflight of this boot under
   30 minutes old and of the same deploy config, and the registered sequence.
@@ -139,9 +139,8 @@ the policy node, and the bridge's clip and hold. New:
 **Every start of the bridge takes the motors.** No other controller may be active and the robot must be supported, at every recording:
 [before every start](DEVELOPMENT.md#before-every-start-of-the-motor-bridge).
 
-**Nothing here catches a frozen bridge.** It sends nothing then, and a standing robot [probably falls](command_ownership.md#what-the-robot-does-without-a-policy), whatever the
-player, the policy node and the deadman do. Only the robot's own remote is left, which is one more reason to hold it throughout. If the bridge runs again after more than 0.2 s, it
-gives up control and sits the robot down; a pause of 0.165 s can be enough. One command from before the freeze can still get out first
+**Nothing here catches a frozen bridge.** It then sends nothing, whatever the player, the policy node and the deadman do. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. Only the robot's own remote is left, which is one more reason to hold it
+throughout. If the bridge runs again after more than 0.2 s, it has [lost control](DEVELOPMENT.md#after-a-loss-of-control); a pause of 0.165 s can be enough. One command from before the freeze can still get out first
 ([details](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)).
 
 If the player is killed with SIGKILL, the policy is fed zero after 0.5 s; a new policy run would then not require a release first.
