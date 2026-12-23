@@ -85,6 +85,7 @@ from std_msgs.msg import Bool, Float64MultiArray, String, UInt8
 from unitree_go.msg import LowCmd, LowState
 
 from phoenix.sim2real.authority import (
+    GAP_S,
     HOLD,
     INPUT_TOPIC,
     LOWER,
@@ -158,6 +159,7 @@ class LowCmdBridge(Node):
 
         self._last_cmd_phoenix: np.ndarray | None = None
         self._last_cmd_time_ns: int | None = None
+        self._heard_target_ns: int | None = None  # the last one, used or not
         self._targets_in_a_row = 0
         self._last_measured_unitree: np.ndarray | None = None
         self._last_state_ns: int | None = None
@@ -268,9 +270,17 @@ class LowCmdBridge(Node):
         if not np.all(np.isfinite(arr)):
             self.get_logger().warn("ignoring command containing NaN/Inf")
             return
-        self._targets_in_a_row = 1 if self._targets_had_stopped() else self._targets_in_a_row + 1
+        arrival_ns, before_ns = self._liveness.arrival_ns(), self._heard_target_ns
+        self._heard_target_ns = arrival_ns
+        if before_ns is None or arrival_ns - before_ns > GAP_S * 1e9:
+            # A policy node that stalled while sending gets this one out when it wakes, and may
+            # abort then. It is as old as the stall and must not keep the watchdog quiet for
+            # another round. The next one shows that the node runs.
+            self._targets_in_a_row = 1
+            return
+        self._targets_in_a_row += 1
         self._last_cmd_phoenix = arr
-        self._last_cmd_time_ns = self._liveness.arrival_ns()
+        self._last_cmd_time_ns = arrival_ns
 
     def _on_lowstate(self, msg: LowState) -> None:
         q = np.zeros(12, dtype=np.float32)
@@ -360,7 +370,11 @@ class LowCmdBridge(Node):
     def _may_follow(self, now_ns: int) -> bool:
         a = self._authority
         if a.pressed and not (a.granted or a.lost) and not self._stop_or_stale(now_ns):
-            if self._is_command_stale(now_ns):
+            if sensor_is_stale(
+                last_msg_received_ns=self._heard_target_ns,
+                now_ns=now_ns,
+                timeout_s=self._cfg.watchdog_s,
+            ):
                 self._check_single_writers(now_ns)
                 a.grant()
                 self._targets_in_a_row = 0
@@ -441,9 +455,6 @@ class LowCmdBridge(Node):
         for topic, ever in self._writers.items():
             if len(ever) > 1:
                 self._lose(f"second or replaced publisher on {topic}")
-
-    def _targets_had_stopped(self) -> bool:
-        return self._is_command_stale(time.monotonic_ns())
 
     def _is_command_stale(self, now_ns: int) -> bool:
         return sensor_is_stale(

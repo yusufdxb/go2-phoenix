@@ -406,6 +406,19 @@ def test_policy_that_aborts_after_a_freeze_sends_no_default_pose(stack) -> None:
     assert calls[0] and policy._estopped and sent == []
 
 
+@pytest.mark.parametrize("pause_s", [0.11, 0.15, 0.17])
+def test_policy_decides_nothing_on_sensors_from_before_a_pause(stack, pause_s) -> None:
+    """Below its limit: the node goes on, but not with what it had read before."""
+    sent: list = []
+    topic = stack.cfg["topics"]["joint_command"]
+    stack.fabric.subs[topic].append(("probe", sent.append))
+    stack.fabric.now_ns += round(pause_s * NS)
+    stack.policy._control_step()
+    assert not sent and not stack.policy._estopped
+    stack.fabric.run_for(0.2)
+    assert sent and not stack.policy._estopped
+
+
 def test_policy_does_not_send_a_target_it_computed_before_a_freeze(stack) -> None:
     policy, sent = stack.policy, []
     run = policy.session.run

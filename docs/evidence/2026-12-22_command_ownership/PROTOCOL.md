@@ -141,3 +141,11 @@ listed them all the same. The frames were not kept, so this is not proven run by
 The policy's own targets had the same gap: after a pause of 0.11 to 0.17 s while driving, one frame at kp 25 went out around the posture from before the pause. Reproduced with the reviewer's script on real processes, joints moved during the pause:
 up to 30.0 N m in 12 of 16 runs. The bridge now sends nothing until a posture has arrived after waking. The same 16 runs: at most 4.4 N m, first frame 42 to 61 ms after waking instead of 1 to 5 ms ([data](pauses.jsonl)). The unit test is
 `test_no_target_around_the_old_posture_after_a_pause_while_driving`. The two race series are from before this change.
+
+## After the merge of #19
+
+- A second pause of more than 0.1 s during the wait for a posture starts that wait again, while driving and after a loss. Before, a posture from between the two pauses counted as new: more than 5.5 N m in 50 of 60 cases in the simulated ROS, 17.3 at most; now 4.4.
+- **E3 did not hold for a policy node that stalls for just under 0.2 s while sending and then aborts.** The bridge had not lost control yet, took the one old target for a new one and drove for another 0.15 to 0.19 s. CI on main found it. Repeated with a stall of
+  0.17 s on a loaded desktop, 50 runs per middleware ([data](policy_stalls.jsonl)): the last command at kp 25 came later than 0.25 s after the last target before the stall in 3 of 100 runs with 2ace525 and in 6 of 100 with b5f96e4, at most 0.37 s. The
+  difference between the two is within chance (Fisher, p = 0.5); the wait for a new posture is not the cause. In 6 of the 200 the policy node also sent one or two more targets, decided on sensors that could be from before its stall.
+  Now the bridge does not use the first target after a gap of more than 0.1 s, and the policy node waits for new sensors: 0 of 100, at most 0.22 s, one target at most.

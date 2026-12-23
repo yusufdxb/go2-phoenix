@@ -17,6 +17,11 @@ from .ros_fabric import NS
 TICK = NS // 50
 
 
+def _target(world):
+    data = [float(v) + 0.1 for v in world.stack.policy_arrays["q0"]]
+    return world.stack.msg["Float64MultiArray"](data=data)
+
+
 # ------------------------------------------------------------------ one grant
 
 
@@ -538,6 +543,28 @@ def test_no_target_around_the_old_posture_after_a_pause_while_driving(world, pau
     world.fabric.wake(bridge._name)
     world.fabric.run_for(0.08)
     assert pushes and max(pushes) < 25.0 * 0.175 + 1.0  # and what a joint moves in a tick
+
+
+@pytest.mark.parametrize("stall_s", [0.12, 0.15, 0.17, 0.19])
+def test_one_old_target_does_not_prolong_the_drive(world, stall_s) -> None:
+    """A policy node stalls while sending, for less than the watchdog, gets that target out when it
+    wakes and aborts."""
+    bridge = _reach(world, "driving")
+    world.kill(world.sources)
+    last = world.last_target_ns
+    world.fabric.run_until(last + int(stall_s * NS))
+    world.fabric.publish(world.stack.cfg["topics"]["joint_command"], _target(world))
+    world.fabric.run_for(0.5)
+    assert max(world.active(bridge)) <= last + 0.22 * NS and bridge._authority.lost
+
+
+def test_a_policy_that_goes_on_after_a_short_stall_keeps_control(world) -> None:
+    bridge = _reach(world, "driving")
+    world.fabric.freeze(world.sources[0].name)
+    world.fabric.run_for(0.12)
+    world.fabric.wake(world.sources[0].name)
+    world.fabric.run_for(1.0)
+    assert bridge._authority.granted and max(world.active(bridge)) > world.fabric.now_ns - 0.05 * NS
 
 
 @pytest.mark.parametrize("driving", [True, False], ids=["driving", "after a loss"])

@@ -50,10 +50,10 @@ pip install -e ".[dev]"
 pytest tests -m "not sim and not ros"
 ```
 
-742 unit tests pass torch-free and ROS-free by construction (5 more exercise
+750 unit tests pass torch-free and ROS-free by construction (5 more exercise
 the torch path when torch is installed; 186 are marked `sim`/`ros` and deselected
 here; re-measured 2026-12-22 with the CI command in a clean Python 3.10 venv:
-742 passed, 6 skipped, 186 deselected; the sixth skip needs
+750 passed, 6 skipped, 186 deselected; the sixth skip needs
 an executable and weights that are not in this repository). They cover the config loader, observation builder, failure detector, trajectory logger,
 Parquet round-trip, Halton variation sampler, curriculum scheduler, per-env
 variation translation, the fail-closed estop / sensor-freshness predicates,
@@ -109,7 +109,8 @@ For the robot that means:
 - **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
   freeze, not of the present one. Then the last target at hold gains, clipped to 0.175 rad around the present posture. The bridge waits for that posture for five ticks. **During the wait
   it sends nothing, also if a stop arrives.** It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. If `/lowstate` is gone, hold comes with the sixth tick, about 0.1 s after waking, around the posture from before the freeze.
-- **From the policy node:** one target. The bridge has given up control by then, or never had it: it follows a stream of targets from the fifth on.
+- **From the policy node:** one target. After a gap of more than 0.1 s between two targets the bridge does not use the first one: it can be as old as the gap. Without that rule, one old target after a stall
+  just below 0.2 s prolonged the drive to 0.34 to 0.37 s in 9 of 200 runs. The policy node in turn decides nothing on sensors from before a pause of its own of more than 0.1 s.
 - **From a deadman node:** one old "held", then "stop". It can only matter if the bridge has not given up yet, after a freeze of 0.5 to 0.8 s.
 - **From the state bridge:** one old message on each of its two topics, `/imu/data` and `/joint_states`.
 - **From the player:** one old velocity command followed by zero.

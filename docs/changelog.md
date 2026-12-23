@@ -11,6 +11,7 @@ Release-style summary of past Phoenix milestones.
 - **What the robot does after a loss has to be chosen:** `--live` needs `--after-loss hold`, which keeps the last target, or `lower`, which lowers the robot after a second. `lower` is experimental. Both are proposals, tested in
   simulation only. The old hold followed the measured posture, which does not carry a standing robot: in simulation it sinks by about 24 cm within a second.
 - After every gap in the output the bridge reads the posture again before it goes on, and it pushes no joint by more than 7.5 N m.
+- The first target after a gap of more than 0.1 s is not used: a policy node that stalled gets an old one out when it wakes.
 - Another writer on `/lowcmd`: hold, no lowering against it. A bridge that comes second withdraws.
 - Ctrl-C, SIGTERM and a closed terminal count as a loss of control. The process ends when the robot is down, or at a second Ctrl-C.
 - The bridge says on `/phoenix/bridge_state` what it waits for or why it stopped.

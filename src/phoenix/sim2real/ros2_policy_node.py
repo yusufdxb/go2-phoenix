@@ -439,6 +439,10 @@ class _PhoenixPolicyNode:  # pragma: no cover - requires ROS 2 runtime
             self._latch_abort(reason or "unknown_safety_gate")
             return
 
+        # A pause below the limit: the sensors that are still fresh enough can be from before it.
+        if min(self._latest_imu_ns, self._latest_joint_state_ns) < self._liveness.resumed_ns:
+            return
+
         idx = self.joint_order.remap(list(self._latest_joint_state.name))
         q = np.asarray(self._latest_joint_state.position, dtype=np.float32)[idx]
         qd = np.asarray(self._latest_joint_state.velocity, dtype=np.float32)[idx]

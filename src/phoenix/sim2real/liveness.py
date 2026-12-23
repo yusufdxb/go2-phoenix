@@ -25,6 +25,8 @@ import time
 SETTLE_S = 0.5
 #: How long after its first tick a node may take to settle before it says why, and how often then.
 REPORT_S = 3.0
+#: A pause of the node, below its limit, after which what it had read before is no basis for a decision.
+PAUSE_S = 0.1
 
 
 class NodeLiveness:
@@ -43,6 +45,8 @@ class NodeLiveness:
         self._next_report_ns = 0
         self._pauses = 0
         self._longest_pause_ns = 0
+        #: First tick after the last pause longer than ``PAUSE_S``.
+        self.resumed_ns = 0
         #: When the node had settled after its start, or None.
         self.settled_ns: int | None = None
         #: How long the node was away, in seconds. Never cleared.
@@ -75,6 +79,8 @@ class NodeLiveness:
             self._first_tick_ns = now
             self._next_report_ns = now + int(REPORT_S * 1e9)
         self._check(now)
+        if now - self._ticks[1] > PAUSE_S * 1e9:
+            self.resumed_ns = now
         for queue in self._deep:
             queue.advance(self._ticks[0])
         self._ticks = (self._ticks[1], now)
