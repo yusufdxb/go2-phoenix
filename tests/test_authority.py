@@ -540,6 +540,31 @@ def test_no_target_around_the_old_posture_after_a_pause_while_driving(world, pau
     assert pushes and max(pushes) < 25.0 * 0.175 + 1.0  # and what a joint moves in a tick
 
 
+@pytest.mark.parametrize("driving", [True, False], ids=["driving", "after a loss"])
+@pytest.mark.parametrize("ticks_between", [1, 2])
+@pytest.mark.parametrize("second_s", [0.11, 0.13, 0.15])
+def test_a_second_pause_during_the_wait_starts_it_again(driving, ticks_between, second_s) -> None:
+    """The posture that arrives between two pauses is old after the second one."""
+    r = _lowering()
+    r.drove(STANDING, 0)
+    if not driving:
+        r.lost(0)
+
+    def goes_out(now, q, q_ns) -> bool:
+        if driving:
+            return not r.must_wait(now, q_ns)
+        return r.command(now, q, q_ns, 1.0, False) is not None
+
+    first = now = int(0.13 * NS)
+    for i in range(ticks_between):
+        now = first + i * TICK
+        assert not goes_out(now, STANDING, 0)
+    arrived = now + TICK // 2  # after the first pause, and right before the second one
+    now += int(second_s * NS)
+    assert not goes_out(now, STANDING, arrived)
+    assert goes_out(now + 2 * TICK, COLLAPSED, now + TICK)
+
+
 def test_a_frame_that_is_late_is_not_sent(world, monkeypatch) -> None:
     """Frozen between reading the posture and sending, for less than the watchdog, after a loss."""
     bridge = _reach(world, "lowering")
