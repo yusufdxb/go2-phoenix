@@ -90,8 +90,8 @@ mode; it is not evidence about the robot.
 
 A node whose ticks pause for longer than its shortest timeout (bridge and policy node 0.2 s, deadman nodes 0.5 s, state bridge 0.2 s)
 does not trust anything that queued up meanwhile. The bridge and the policy node latch, a deadman node says stop, the state bridge
-falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, the motors keep their last command:
-nothing in this repository catches that.
+falls silent, each until it is restarted (`sim2real/liveness.py`). While the bridge is frozen, it sends nothing, and
+nothing in this repository catches that. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 
 **One old message can still get out when a frozen node wakes**: the one it was sending when it froze. No check inside the process can call it
 back. **After a freeze longer than the node's limit** there was at most one per topic, decided before the freeze, and the first message out: 0 second messages in 6320 freezes, which
@@ -108,7 +108,7 @@ For the robot that means:
 
 - **From the bridge:** one command at kp 25 that may be as old as the freeze. Its targets are within 0.175 rad of the posture measured *before* the
   freeze, not of the present one. Then hold at kp 20, once the bridge has read the present posture. It waits for that for five ticks. **During the wait it sends nothing, also if a stop
-  arrives:** the motors have whatever command they had. If `/lowstate` is gone, hold comes with the sixth tick and targets the posture from before the freeze, unclipped. In the review that was after
+  arrives.** It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying. If `/lowstate` is gone, hold comes with the sixth tick and targets the posture from before the freeze, unclipped. In the review that was after
   about 94 ms, 111 ms at most.
 - **From the policy node:** one target, which the bridge does not follow. After a gap it follows from the second target on; before
   that, one old target drove the motors for 0.16 to 0.18 s. **An abort sends no target either**: a node that stalled for 0.17 to 0.215 s in the middle
@@ -123,7 +123,7 @@ with every source alive, on the age of `/lowstate`, and from 0.18 s it always do
 
 **Open: after a shorter stall control returns to the policy by itself.** Hold for old targets is not latched: if the policy node or the bridge pauses for
 less than its limit, the bridge follows the targets again at kp 25, from the second one on, and nobody has to agree. The worst case seen in the
-review: the last command stays on the motors for 0.15 to 0.17 s, then 20 to 60 ms of hold at kp 20, then kp 25 without a ramp, with only the clip of
+review: no new command reaches the motors for 0.15 to 0.17 s, then 20 to 60 ms of hold at kp 20, then kp 25 without a ramp, with only the clip of
 0.175 rad per command around the measured posture. **During a walk the robot could stumble or fall. This has not been tested, not even in a physics
 simulation.** In the simulated ROS a 0.16 s pause of either node in all 10 timer phases led to hold and back
 (`test_control_returns_by_itself_after_a_stall_below_the_limit`). It has been decided that control must not return without a new press of the deadman;
@@ -159,12 +159,12 @@ and a restarted bridge follows a running policy at once, from whatever posture t
 
 1. Zero command. Robot supported or lying. One person holds the robot's own remote.
 2. Stop the policy node first, and anything that publishes `/cmd_vel`.
-3. Stop the bridge. The motors are then left with its last command.
+3. Stop the bridge. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 4. Check again what applies [before every start](#before-every-start-of-the-motor-bridge), then start in this order: deadman node, button
    held; state bridge; motor bridge; policy node.
 
-**The bridge may latch at the start although nothing is wrong**, more likely on a loaded computer: in the review it did so in 1 of 19 starts. That is
-the safe direction. The robot then holds and does not follow the policy. Read the reason in the bridge's output, find out what loads the
+**The bridge may latch at the start although nothing is wrong**, more likely on a loaded computer: in the review it did so in 1 of 19 starts. The
+bridge then holds and does not follow the policy. **Hold does not carry a standing robot:** in simulation it sinks by about 24 cm within a second. Read the reason in the bridge's output, find out what loads the
 computer, and start again from step 1. Do not restart the bridge alone.
 
 A restarted policy or deadman node needs a restarted bridge every time, however long the pause: the bridge

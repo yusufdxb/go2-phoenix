@@ -124,6 +124,9 @@ Claims with a reproducible artifact in this repo or a captured log.
   is a free function in `src/phoenix/sim2real/safety.py` with unit tests in
   `tests/test_safety.py`. Slew cap shared between policy node and bridge via
   `per_step_clip_array(...)`.
+  This is about the gates in software, not about the robot. The version on
+  `main` must not run on a robot: the [README](README.md#safety-layer-tested-in-software-only)
+  lists the open problems.
 
 ## Inferred
 

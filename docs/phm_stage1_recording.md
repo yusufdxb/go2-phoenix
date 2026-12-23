@@ -140,7 +140,7 @@ the policy node, and the bridge's clip and hold. New:
 **Every start of the bridge takes the motors.** No other controller may be active and the robot must be supported, at every recording:
 [before every start](DEVELOPMENT.md#before-every-start-of-the-motor-bridge).
 
-**Nothing here catches a frozen bridge.** The motors then keep its last command, whatever the player, the policy node and the deadman do.
+**Nothing here catches a frozen bridge.** It then sends nothing, whatever the player, the policy node and the deadman do. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 Only the robot's own remote is left, which is one more reason to hold it throughout. If the bridge runs again after more than 0.2 s, it latches
 hold; a pause of 0.165 s can be enough. One command from before the freeze can still get out first
 ([details](DEVELOPMENT.md#safety-semantics-on-the-deploy-path)).

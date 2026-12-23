@@ -49,13 +49,14 @@ Reviews in December found real defects in the deploy nodes. These fixes are merg
 
 - **Old commands** ([#17](https://github.com/yusufdxb/go2-phoenix/pull/17)). After a full freeze, one old target could still drive the joints for up to 0.2 s. After a policy node had stalled for just under 0.2 s, it could be two.
 
-**Do not run this version on a robot.** Three problems are open on `main`:
+**Do not run this version on a robot.** Four problems are open on `main`:
 
 - **One old command still gets through.** It is the one that a node was already sending when it froze. No check inside the node can stop it.
 - **Control returns by itself.** After a short stall, the bridge hands control back to the policy without the operator. This will change, so that the operator has to release the button and press it again.
 - **Hold does not carry the robot.** When the bridge holds, it asks every joint for the position it already has, so the joints only resist movement. In simulation a standing robot sinks by about 24 cm, to the ground, within a second. The simulation and a proposed change follow in the next pull request.
+- **Targets may be cut too tightly to carry the robot.** Bridge and policy node limit every joint target to 0.175 rad from the measured position ([code](src/phoenix/sim2real/safety.py)). In simulation, the October walking policy stands at 16 cm with this limit and at 32 cm without it. The development branch used for the October trial had replaced it with a torque limit. On `main` the limit is unchanged and has to be measured on the robot.
 
-The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, the motors keep their last command, and nothing in this repository catches that.
+The tests start the real ROS 2 nodes under two middlewares, then step their clocks and freeze, kill or duplicate them, with the motor bridge in dry mode. Nothing here has been confirmed on the robot. The October trial ran deploy code from a development branch, not this version. While the bridge itself is frozen, it sends nothing, and nothing in this repository catches that. It is unknown what the motors do when commands stop while the robot stands. They most likely go limp; this was seen once, with the robot lying.
 
 ## Reproduce
 

@@ -43,6 +43,8 @@ cat <<EOF
 
 ONNX exported and bench-passed: ${CKPT%.*}.onnx
 
+DO NOT RUN THIS VERSION ON A ROBOT. README.md, "Safety layer", lists the open problems.
+
 Bring the deploy stack up on the Jetson (NOT from this script):
   * No-motors dry run:  ./scripts/dryrun_pipeline.sh
   * Before EVERY live start of the motor bridge, not only after a latch: no other
@@ -63,10 +65,14 @@ Bring the deploy stack up on the Jetson (NOT from this script):
       1. Zero command; robot supported or lying; one person on the robot's own remote.
       2. Stop the policy node FIRST. A latch does not stop it, and a restarted
          bridge follows a running policy at once.
-      3. Stop the bridge. The motors are then left with its last command.
+      3. Support the robot, THEN stop the bridge. It is unknown what the motors do when
+         commands stop while the robot stands. They most likely go limp; this was seen
+         once, with the robot lying. The same holds if the bridge goes silent by itself:
+         support the robot first.
       4. Bring up again in the order above. A restarted policy or deadman node always
          needs a restarted bridge: the bridge latches on any replaced publisher.
     On a loaded computer the bridge may latch at the start although nothing is wrong
-    (1 of 19 starts in a test). That is safe: read its reason, then do all of the above
-    again. Do not restart the bridge alone.
+    (1 of 19 starts in a test). Hold does not carry a standing robot, so keep it
+    supported. Read the reason, then do all of the above again. Do not restart the
+    bridge alone.
 EOF
