@@ -22,13 +22,14 @@ an estimate of the base velocity. **Output:** 12 joint offsets, times 0.25, adde
 tracked at 25 N m/rad and 0.5 N m s/rad.
 
 **Files.** Weights, downloaded: `policy.onnx` (walkers keep theirs in `policy.onnx.data`). Here: the export `manifest.json`, and
-the full training configuration (`training_spec.json`, or `spec.json` for MARK). The PyTorch checkpoints will be
-release assets too: `phoenix fetch --checkpoints`.
+the full training configuration (`training_spec.json`, or `spec.json` for MARK). The PyTorch checkpoints:
+`phoenix fetch --checkpoints` (without CUDA, load them with `map_location="cpu"`).
 
 **Retraining.** `walk-a`, `walk-b`, `walk-c` and `walk-tall-fast` start from nothing or from a released
 checkpoint. `walk-tall` and both MARK policies were trained in several stages from checkpoints that are not
 released, so their last stage cannot be rerun exactly. [`lineage.json`](lineage.json) lists every stage back to the
-random initialization, with hashes.
+random initialization, with hashes. The training commits in the registry are on development branches that are not public;
+the training code itself is here.
 
 **Use.** Research on a GO2, or in simulation. They were trained for flat ground, do not see obstacles, and do
 not know people. They are not approved for any robot: read [SAFETY.md](../docs/SAFETY.md) first. They were trained in Isaac Lab on

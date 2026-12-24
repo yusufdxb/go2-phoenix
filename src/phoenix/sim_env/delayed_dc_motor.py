@@ -1,3 +1,5 @@
+# Adapted from Isaac Lab (DelayedPDActuator). Copyright (c) 2022-2025, The Isaac Lab Project Developers.
+# SPDX-License-Identifier: BSD-3-Clause. Full text: licenses/IsaacLab-BSD-3-Clause.txt
 """DC-motor actuator with delayed command application (sim-to-real latency).
 
 Isaac Lab ships ``DelayedPDActuator`` (extends ``IdealPDActuator``), but the Go2

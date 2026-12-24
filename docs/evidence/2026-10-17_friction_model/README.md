@@ -89,8 +89,8 @@ here is a later export of the same checkpoint than the one on the robot; the ONN
 | `8246211` | Isaac Lab evaluation driver; recorded in B's manifest |
 | `c3a33d8` | candidate summary with the Isaac table; recorded in C's manifest |
 
-These commits are on a development branch that is not yet published, so the code that
-produced these files cannot be rebuilt from this repository yet. Absolute local paths in the
+These commits are on a development branch that is not public. The training code is in this repository since
+2026-12-23; the evaluation drivers that wrote these files are not. Absolute local paths in the
 JSON files were shortened to repository-relative paths; no values were changed.
 
 ## Not shown

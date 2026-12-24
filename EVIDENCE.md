@@ -11,7 +11,7 @@ Open until proven otherwise.
 Claims with a reproducible artifact in this repo or a captured log.
 
 - **Live stand gates and first walking commands on the GO2 (2026-10-06/07)**: a newer
-  walking policy (development branch, unpublished) passed the staged hardware
+  walking policy (`walk-a`, run with code of a development branch) passed the staged hardware
   gates at zero command (2 s, 5 s, 3 x 10 s of policy control; max tilt 0.082 rad; no
   target altered by the safety layer), then ran three short walking commands on a
   free floor (no gantry or rope): 0.71 m measured for a 0.3 m/s, 4 s command (about 60 %), 17-19 deg for a
@@ -162,7 +162,7 @@ Claims that require hardware time or further experiments. Treat as Open.
   The stand-v3-h25 sim slew figures (3.30% / 2.91%) that were read as clearing
   the <5% gate are legacy-metric and superseded (see Verified above), and the
   cause of the 2026-04-21 saturation is Open until the ablation runs, so the sim-side
-  blocker is not shown to be resolved. Live hardware retry is Open (the dev workstation now goes to the lab; no T7 staging).
+  blocker is not shown to be resolved. Live hardware retry is Open.
 - **60 s recording sequence for policy-health-monitor**: written, tested in software and exported
   through PHM's own reader; never run on the robot, and this repository's policy node cannot load the
   policy it is for ([docs/phm_stage1_recording.md](docs/phm_stage1_recording.md)).
@@ -191,4 +191,4 @@ Claims that require hardware time or further experiments. Treat as Open.
 - Negative results: `checkpoints/phoenix-flat-v4/NEGATIVE_RESULT.md`
 - Deploy runbook: `docs/deploy_mode_switch_runbook.md`
 - Demo videos: regenerated locally via `scripts/demo.sh` (media/ is not tracked)
-- Hardware logs (parquet) live on T7 portable storage, not in this repo.
+- Hardware logs (parquet) are not in this repo.
