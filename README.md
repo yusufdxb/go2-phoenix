@@ -19,7 +19,9 @@ python docs/evidence/2026-11-05_mark_hardware/recompute.py --check   # MARK, fro
 
 No GPU, no ROS.
 
-## On the robot
+## Experiments on the robot, October and November 2026
+
+Historical trials with development code, not a validation of v1.0.0 ([status](EVIDENCE.md#hardware-status-of-v100)).
 
 **It walked short, so I measured the joints.** The first policy covered 68 % of the distance. With the robot hanging, a slow ramp on each joint showed 0.17 to 0.96 N m of static friction that the training simulator did not have. Two fine-tuned policies with joint friction covered the distance:
 

@@ -253,7 +253,7 @@ function showPolicies(set) {
   box.replaceChildren(...Object.values(info.sets[set]).map((p) => {
     const e = document.createElement("p"), b = document.createElement("b"), c = document.createElement("code");
     b.textContent = p.title; c.textContent = p.sha256.slice(0, 12);
-    const seen = p.evidence.tier === "hardware" ? "On the robot: " : "Simulation only: ";
+    const seen = p.evidence.tier === "hardware" ? "Robot trial, development code: " : "Simulation only: ";
     e.append(b, seen + p.evidence.shown.at(-1).replace(/^[\d-]+: /, "") + ". Not shown: " + p.evidence.not_shown[0].replace(/^./, (x) => x.toLowerCase()) + ".", document.createElement("br"), c);
     return e;
   }));

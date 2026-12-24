@@ -1,10 +1,26 @@
 # Evidence Index
 
-Last reviewed: 2026-12-23 (MARK recomputed from telemetry; policies documented, benchmark added). This page exists so a reviewer can see, at a glance,
+Last reviewed: 2026-12-24 (hardware status of v1.0.0 stated; superseded results and friction data moved here). This page exists so a reviewer can see, at a glance,
 what is **verified by reproducible artifact**, what is **inferred from
 indirect evidence**, and what is **open** in this repo. If a
 claim in the README is not listed here as Verified, treat it as Inferred or
 Open until proven otherwise.
+
+## Hardware status of v1.0.0
+
+**Not validated on hardware.** v1.0.0 is simulation-validated research. The entries below that name the GO2 are historical experiments, kept because
+they are what was measured:
+
+| | What happened | What it does not show |
+|---|---|---|
+| Policies `walk-a`, `walk-b`, `walk-c`, `mark-short`, `mark-tall` | small trials in October and November 2026: one robot, one lab floor, one or two commands | that they work on another robot or floor, at other speeds, or turn well |
+| `walk-tall` | stood | walking |
+| `walk-tall-fast` | never ran on a robot | anything on hardware |
+| Code that drove those trials | a development branch with a torque limit; a few of its files are here [byte for byte](policies/hardware_code.json) | anything about the ROS 2 nodes here |
+| **ROS 2 deploy nodes of v1.0.0** | never drove a robot; they do not accept the seven policies, and [their target clip stops them in simulation](docs/evidence/2026-12-23_target_clip/README.md) | |
+| April 2026 runs | older policies and an older deploy stack | anything about v1.0.0 |
+
+Commits named in this repository that are not in the history of `main` are kept in a private archive.
 
 ## Verified
 
@@ -18,7 +34,7 @@ Claims with a reproducible artifact in this repo or a captured log.
   0.5 rad/s, 3 s turn (about 20 %). Captured logs are held with the development branch.
 - **Measured joint static friction (2026-10-07)**: active breakaway probe on the hung
   robot, estimator validated in MuJoCo against set friction (0-1.5 N m recovered within
-  0.03 N m): hips 0.24-0.35, thighs 0.17-0.34, calves 0.42-0.96 N m. A MuJoCo replay of
+  0.03 N m): hips 0.24-0.35, thighs 0.17-0.34, calves 0.42-0.96 N m. [Data](docs/evidence/2026-10-07_friction_probe/README.md). A MuJoCo replay of
   the hardware command profiles with these values gives 66 % forward / 34-47 % yaw
   tracking, against 89 % / 76 % without friction.
 - **Friction-aware walking retrain, simulation only (2026-10-17)**: two policies retrained
@@ -59,10 +75,9 @@ Claims with a reproducible artifact in this repo or a captured log.
 - **The 0.175 rad clip of the deploy nodes on main, simulation**: no released walker walks with it, 15 of 15 cases
   fail; all 15 walk with the torque limit of the hardware runs.
   [docs/evidence/2026-12-23_target_clip/](docs/evidence/2026-12-23_target_clip/README.md)
-- **1253 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
-  (counted in CI on 2026-12-23, Python 3.10, no torch). Coverage
-  listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
-  (commit `f235171`).
+- **1360 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
+  (2026-12-24, Python 3.10 and 3.12, with PyTorch, MuJoCo and the released weights; 6 listed skips, 4 known failures). Coverage
+  listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff
   **3.8e-06** on the stand-v2 candidate, against a 1e-4 tolerance. Serialized
   by the 2026-04-17 pre-lab gate run: `steps=200 max_diff=3.815e-06
@@ -91,16 +106,16 @@ Claims with a reproducible artifact in this repo or a captured log.
   2026-04-21 run (a deploy-only per-step rate limiter, all four hip joints set
   to 0.0 in `deploy_stand_v2.yaml` while training used +0.1 left / -0.1 right,
   and `base_lin_vel` fed to the policy as zeros), and which dominates is
-  Open until the ablation runs (`scripts/deploy_ablation.py` on the
-  `feat/causal-viability-replication` branch, [record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)). The winning recipe
+  Open until the ablation runs (a script of a former
+  development branch, not public; [record](docs/superseded_results.md#3-the-gate-7-root-cause-attribution)). The winning recipe
   (`configs/env/stand_v3_h25.yaml`: `action_rate -3` + per-motor
   `slew_sat_hinge -25` + full `[0.85,1.15]` actuator DR, 800-iter fine-tune)
   evaluated at **32/32 success**, 16 envs x 32 episodes via
   `phoenix.training.evaluate` on `stand_nodr.yaml` / `stand_v3_h25.yaml`. Its
   slew figures (3.30% nominal / 2.91% under full DR, against a <5% gate) are
-  **superseded**: they use a legacy raw-action-delta metric that branch has since
+  **superseded**: they use a legacy raw-action-delta metric that the same branch
   replaced with deploy-equivalent clip activation, so they are not comparable
-  to hardware slew figures ([record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#2-every-simulator-slew-saturation-percentage)). ONNX-torch parity **4.77e-06** on
+  to hardware slew figures ([record](docs/superseded_results.md#2-every-simulator-slew-saturation-percentage)). ONNX-torch parity **4.77e-06** on
   the stand-v3-h25 export. The 800-iter checkpoint is the deliverable; a
   1500-iter run of the same config regressed slew to 5.31% (same legacy
   metric; return traded up), so training is early-stopped at 800. Deliverable at

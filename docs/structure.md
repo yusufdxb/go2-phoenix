@@ -40,8 +40,9 @@ go2-phoenix/
 │
 ├── docs/
 │   ├── architecture.{dot,svg}    rendered system diagram
-│   ├── deploy_mode_switch_runbook.md   how to flip the two-policy mode switch on
+│   ├── deploy_mode_switch_runbook.md   historical: the two-policy mode switch of April
 │   ├── phm_stage1_recording.md   60 s recording sequence: limits, floor, stops, export
+│   ├── superseded_results.md     which old results no longer hold, and why
 │   ├── structure.md              this file
 │   └── changelog.md              release-style summary of past gates
 │
