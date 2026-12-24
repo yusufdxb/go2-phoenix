@@ -5,7 +5,7 @@ Detail moved from the front-page README. Dates here are the dates of the runs.
 ## On-robot walking trials
 
 **First live stands and first walking commands on the GO2 (on-robot trial, 2026-10-07).**
-A newer walking policy (trained in Isaac Lab, on an unpublished
+A newer walking policy (`walk-a`, trained in Isaac Lab, run with code of a
 development branch) passed every live stand gate on the robot at zero command: 2 s, 5 s and three
 10 s windows of policy control, body tilt under 0.09 rad, no safety-layer interventions.
 Each live start was a scripted stand-up from the folded pose; the policy took over once the
@@ -101,4 +101,4 @@ A loop from recorded failures back into training is written and unit-tested, but
 - **Starting needs care.** Starting the bridge is not safe while another controller is active, and the robot must be supported at every start.
 - **Tape readings** were relayed verbally, not photographed.
 
-Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](DEVELOPMENT.md). The training code and the MuJoCo benchmark are in this repository since 2026-12-23, the policy weights not yet: [REPRODUCE.md](REPRODUCE.md).
+Training needs Isaac Lab 3.0 or later: see [docs/DEVELOPMENT.md](DEVELOPMENT.md). The training code and the MuJoCo benchmark are in this repository since 2026-12-23, the policy weights are assets of the v1.0.0 release: [REPRODUCE.md](REPRODUCE.md).

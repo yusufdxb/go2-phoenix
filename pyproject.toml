@@ -87,6 +87,9 @@ dev = [
 "Changelog" = "https://github.com/yusufdxb/go2-phoenix/blob/main/docs/changelog.md"
 "Documentation" = "https://github.com/yusufdxb/go2-phoenix/blob/main/docs/structure.md"
 
+[tool.setuptools]
+license-files = ["LICENSE", "THIRD_PARTY.md", "licenses/*"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
