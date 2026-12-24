@@ -74,7 +74,7 @@ data/lab/
 # Local scratchpads (not part of the public repo)
 hardware prompt run*.txt
 
-# Internal lab notes and planning: kept in the Obsidian vault, not the public repo
+# Internal lab notes and planning: not for the public repo
 docs/sessions/
 docs/superpowers/
 docs/attachments/

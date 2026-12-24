@@ -104,3 +104,25 @@ def test_no_private_paths_in_released_files() -> None:
     for f in A.POLICY_DIR.rglob("*"):
         if f.is_file():
             assert not bad.search(f.read_bytes()), f
+
+
+def test_every_import_of_this_package_exists() -> None:
+    """Also the lazy ones and those of scripts that no test runs."""
+    import ast
+
+    src, missing = A.REPO_ROOT / "src", []
+    for f in [*src.rglob("*.py"), *(A.REPO_ROOT / "scripts").glob("*.py")]:
+        for node in ast.walk(ast.parse(f.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module or ""]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            for name in names:
+                path = src / name.replace(".", "/")
+                if name.split(".")[0] == "phoenix" and not (
+                    path.is_dir() or path.with_suffix(".py").exists()
+                ):
+                    missing.append(f"{f.name}: {name}")
+    assert missing == []

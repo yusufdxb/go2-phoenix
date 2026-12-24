@@ -2,7 +2,7 @@
 
 Ports ``get_crc`` and ``crc32_core`` from::
 
-    ~/go2_ws/src/unitree_ros2/example/src/src/common/motor_crc.cpp
+    unitree_ros2/example/src/src/common/motor_crc.cpp (BSD-3-Clause, see THIRD_PARTY.md)
 
 to pure Python. The GO2 firmware rejects LowCmd messages whose ``crc`` field
 does not match this exact byte-layout / polynomial, so the on-robot behaviour

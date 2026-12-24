@@ -1,7 +1,6 @@
 """Tests for scripts/sweep_run.py.
 
-These run on the no-sim CI: no torch, no isaaclab. Phoenix rule per
-``feedback_phoenix_lazy_torch.md`` — gate any heavyweight import with
+These run on the no-sim CI: no torch, no isaaclab. Gate any heavyweight import with
 ``pytest.importorskip`` if you ever add one. None needed here yet.
 """
 

@@ -40,7 +40,7 @@ and has not been on the robot.
 - The hash of the MARK policy was recorded for the runs of 22:21 to 22:32. For the first two it is known by
   its path in the log only.
 - The robot ran a development commit. For the tall runs its control modules are in this repository byte for
-  byte ([list](../../../policies/hardware_code.json)). The short runs used two earlier versions; replayed on the
+  byte ([list](../../../policies/hardware_code.json); in one file comments were shortened since). The short runs used two earlier versions; replayed on the
   same sensor streams, they return the same targets on every tick. Its ROS 2 nodes are not here.
 
 ## Corrections, 2026-12-23

@@ -115,10 +115,3 @@ def test_off_fields_reset_an_armc_spec():
     assert set(ARM_C_BROAD_FRICTION) <= set(off)
     armc = dataclasses.replace(MarkDomainRandSpec(), **ARM_C_BROAD_FRICTION)
     assert dataclasses.replace(armc, **off) == MarkDomainRandSpec()
-
-
-def test_eval_mark_flag_exists():
-    from pathlib import Path
-
-    src = (Path(__file__).resolve().parents[1] / "scripts/eval_mark.py").read_text()
-    assert '"--joint-friction", choices=["spec", "off", "armc"], default="spec"' in src

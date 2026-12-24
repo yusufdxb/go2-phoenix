@@ -27,5 +27,3 @@
 **Status:** v3b stays the Gate 8 candidate (exported + parity-gated at `checkpoints/phoenix-flat/v3b/`). This v4 directory is preserved as empirical evidence against re-trying the same knob combination.
 
 **Commit:** `61fae38` on branch `audit-fixes-2026-04-16` includes the configs, metrics, and the `evaluate.py` warp-array fix that made the comparison measurable in the first place.
-
-**Session notes:** Daily log `Daily Claude Logs/2026-04-17.md` in the Obsidian vault.

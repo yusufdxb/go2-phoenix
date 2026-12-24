@@ -1,6 +1,6 @@
 """Isaac Lab ``DCMotor`` explicit actuator, replicated in numpy for MuJoCo.
 
-Source transcribed (Isaac Lab checkout ``~/Projects/Sim/IsaacLab`` at commit
+Source transcribed (Isaac Lab, BSD-3-Clause, see THIRD_PARTY.md, at commit
 ``a4a7602f29e755e2673fe0022ea35566df6dd7d5``):
 
 * ``source/isaaclab/isaaclab/actuators/actuator_pd.py``

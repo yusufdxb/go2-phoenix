@@ -3,13 +3,13 @@
 Isaac-only module (imports torch / isaaclab at module load), so it is only ever
 imported through the gym entry points registered by :func:`register` or from a
 training / eval script that has already accepted running on the GPU workstation.
-Never import this from CI-reachable code (see ``feedback_phoenix_lazy_torch``).
+Never import this from CI-reachable code: it runs without torch.
 
 Design: start from the upstream ``UnitreeGo2FlatEnvCfg`` (proven scene, terrain,
 sensors, sim settings) and override every MDP piece from the ONE spec object
 (:func:`phoenix.velocity.spec.default_spec`), so nothing here restates a number
 that already lives in ``spec.py``. Overridden, not layered YAML: this repo's
-documented "unwired YAML key" history (``reference_phoenix_unwired_config_blocks``)
+documented "unwired YAML key" history
 is exactly the failure mode a spec-driven configclass avoids.
 """
 
