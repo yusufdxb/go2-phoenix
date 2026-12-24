@@ -15,6 +15,7 @@ CANNOT_RUN_HERE = {
     "tests/test_go2_model.py": "the native C++ runtime is not part of this repository",
     "tests/test_mark_joint_friction.py": "r6 spec.json not present",
     "tests/test_mark_sim2sim_refuse.py": "r6 checkpoint is not in the repo",
+    "tests/test_pose_contract.py": "natgait 7400 bundle not on this machine",
     "tests/test_velocity_vnext.py": "phoenix.sim2real.controller_fsm",
 }
 #: Only before a release exists, when its weights cannot be downloaded yet (PHOENIX_WEIGHTS=unpublished).
