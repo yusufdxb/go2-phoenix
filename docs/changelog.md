@@ -2,10 +2,19 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 1.0.1, 2026-12-24: safety patch for the motor bridge
+
+- **The hold no longer depends on the order of two messages** ([#29](https://github.com/yusufdxb/go2-phoenix/pull/29)). A release of the deadman
+  reaches the bridge on two topics. If the reading of the button came before the stop, `--after-loss hold` went back to the posture from before the run, and
+  `--after-loss lower` never lowered the robot. v1.0.0 has this defect. Reproduced and fixed with real ROS 2 processes under CycloneDDS and FastDDS.
+  **Validated in software, not on hardware.**
+- The policies are the same. Their weights stay assets of v1.0.0, and `phoenix fetch` gets them from there.
+- Contains the documents of the entry below. **Still not ready for a robot:** see [SAFETY.md](SAFETY.md).
+
 ## 2026-12-24: old evidence moved to `main`
 
 - [Superseded results](superseded_results.md) and the [joint friction data](evidence/2026-10-07_friction_probe/README.md) were only on branches that are removed now.
-  Links in the documents of the v1.0.0 tag still point to those branches; use the ones here.
+  The documents of the v1.0.0 tag link to one of them; a branch of that name holds a copy of that page.
 - `EVIDENCE.md` states the hardware status of v1.0.0: none validated. `phoenix policies` and the playground say "robot trial", not "hardware".
 - The runbook of the April mode switch and `harness_preflight.sh` are marked as historical.
 
