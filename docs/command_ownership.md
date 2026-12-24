@@ -98,7 +98,7 @@ in all in simulation. Right after a loss, and again after every gap, the target 
 |---|---|---|
 | Button up, targets stop, deadman lost, freeze, second source of targets, Ctrl-C | `hold`: last target. `lower`: last target for 1 s, ramp to the folded pose in 2 s, folded pose until the process ends | carries the robot; a similar hold and a similar ramp were recorded on the robot |
 | No output for more than 0.1 s, for whatever reason, after a loss or while the policy drives | nothing is sent until the present posture has been read. Another pause of more than 0.1 s during that wait starts it again. After a loss the course starts anew from there, and without a posture it goes on after five ticks | a robot that has collapsed in the meantime must not get the old target |
-| `/lowstate` older than 0.2 s | the same command goes on; from 0.5 s on kp 5, kd 2, at most 5 N m per rad. **Not if the policy was driving: then the bridge crashes** ([SAFETY.md](SAFETY.md)) | nobody sees then what a joint pushes against. A standing robot sinks |
+| `/lowstate` older than 0.2 s | the same command goes on; from 0.5 s on kp 5, kd 2, at most 5 N m per rad | nobody sees then what a joint pushes against. A standing robot sinks |
 | Another writer on `/lowcmd` while this bridge drives | the last target stays, no ramp until the other one has been gone for 1 s | Simulated against a second controller that holds a stand at kp 60: 11 N m per joint at most with a policy that stood upright (no clip), 23 N m if the bridge lowered against it. **With the clip the robot crouches first, the other controller lifts it, and the calf reaches the 45.4 N m that the motor has**, whatever this bridge does; its own part is 7.5 N m at most. Going silent leaves the robot to a writer that may not send anything |
 | Another writer, and this bridge is the newcomer: no targets followed yet, first frame less than 5 s ago | withdraw: nothing more is sent, the publisher goes away | the other one may be carrying the robot |
 | Loss before any target was followed | the posture of the first frame, fixed, kp 20 | the bridge does not start a motion that nobody asked for |
@@ -121,7 +121,7 @@ The ramp is a fixed course of 2 s. It feels nothing but the difference to the me
 | Low battery | the ramp needs up to 9.6 N m in simulation; whether a weak battery cuts out during it is not known | battery above 20 % at the start of every session |
 | Motors hot after a long run | the pose is held without a limit in time; not measured | stop the bridge when the robot is down |
 | Bridge killed, frozen, or its computer without power | nothing is sent: the robot most likely falls | only the gantry |
-| `/lowstate` gone | soft joints after 0.5 s, a standing robot sinks. While the policy drove: **the bridge crashes and sends nothing** ([SAFETY.md](SAFETY.md)) | only the gantry |
+| `/lowstate` gone | soft joints after 0.5 s, a standing robot sinks | |
 
 Other weak points:
 
