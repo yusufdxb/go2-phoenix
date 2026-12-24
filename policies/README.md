@@ -1,7 +1,7 @@
 # Policies
 
-**The weights are not in this repository and not published yet** ([why](../THIRD_PARTY.md#policy-weights)). Here are their
-hashes, training configurations and limits. `phoenix fetch` gets the weights once they are release assets.
+The weights are assets of the [v1.0.0 release](https://github.com/yusufdxb/go2-phoenix/releases/tag/v1.0.0), under the
+[MIT license](../LICENSE). `phoenix fetch` downloads them and checks every hash. Here are their training configurations and limits.
 
 `phoenix policies --long` prints this from [`registry.json`](registry.json), which pins the SHA-256 of
 every file, the training commit and the seed.
@@ -21,14 +21,15 @@ velocities, last action. MARK reads 58: the same and 13 for its clock. Neither u
 an estimate of the base velocity. **Output:** 12 joint offsets, times 0.25, added to the stance, at 50 Hz,
 tracked at 25 N m/rad and 0.5 N m s/rad.
 
-**Files.** Weights, to follow: `policy.onnx` (walkers keep theirs in `policy.onnx.data`). Here: the export `manifest.json`, and
+**Files.** Weights, downloaded: `policy.onnx` (walkers keep theirs in `policy.onnx.data`). Here: the export `manifest.json`, and
 the full training configuration (`training_spec.json`, or `spec.json` for MARK). The PyTorch checkpoints will be
 release assets too: `phoenix fetch --checkpoints`.
 
 **Retraining.** `walk-a`, `walk-b`, `walk-c` and `walk-tall-fast` start from nothing or from a released
 checkpoint. `walk-tall` and both MARK policies were trained in several stages from checkpoints that are not
-released, so their last stage cannot be rerun exactly.
+released, so their last stage cannot be rerun exactly. [`lineage.json`](lineage.json) lists every stage back to the
+random initialization, with hashes.
 
 **Use.** Research on a GO2, or in simulation. They were trained for flat ground, do not see obstacles, and do
-not know people. Their license will be stated when they are published. They were trained in Isaac Lab on
+not know people. They are not approved for any robot: read [SAFETY.md](../docs/SAFETY.md) first. They were trained in Isaac Lab on
 the GO2 model that ships with it ([notice](../THIRD_PARTY.md)).

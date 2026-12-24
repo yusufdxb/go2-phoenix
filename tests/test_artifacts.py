@@ -67,6 +67,21 @@ def test_registry_agrees_with_the_manifest_of_the_policy(pid) -> None:
         assert m["onnx_sha256"] == p.sha256
 
 
+def test_every_policy_goes_back_to_a_random_start() -> None:
+    chains = json.loads((A.POLICY_DIR / "lineage.json").read_text())["policies"]
+    known = A.policies()
+    assert set(chains) == set(known)
+    for pid, c in chains.items():
+        last = c["stages"][-1]
+        assert last["sha256"] == known[pid].data["checkpoint"]["sha256"]
+        assert last["iteration"] == known[pid].data["training"]["iteration"]
+        seen, at = set(), pid
+        while at != "random initialization":
+            assert at not in seen, f"{pid}: the lineage runs in a circle"
+            seen.add(at)
+            at = chains[at]["starts_from"]
+
+
 @pytest.mark.skipif(not A.weights_ready(), reason="policy weights not installed")
 def test_a_changed_policy_is_refused(tmp_path) -> None:
     import shutil

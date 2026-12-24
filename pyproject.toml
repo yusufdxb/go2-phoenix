@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phoenix"
-version = "1.0.0rc1"
+version = "1.0.0"
 description = "Learned motor skills for the Unitree GO2: trained in simulation, corrected with measurements from the robot"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -67,8 +67,6 @@ sim = [
 # runs cleanly (pthread_setaffinity_np warnings are non-fatal). If you
 # update this pin, re-verify on hardware with
 # `python3 -c "import onnxruntime; ort.InferenceSession(...)"`.
-# Offline wheel is stashed at T7:LABWORK/PHOENIX/wheels/ since the
-# Jetson often lacks internet at deploy time.
 real = [
     "onnxruntime==1.18.1",
     "numpy>=1.24,<2.0",

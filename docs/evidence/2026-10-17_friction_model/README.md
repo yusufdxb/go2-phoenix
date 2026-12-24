@@ -3,7 +3,7 @@
 **Simulation only.** The hardware A/B/C comparison ran on 2026-10-20; results are in [`../2026-10-20_abc_hardware/`](../2026-10-20_abc_hardware/README.md).
 
 **Reproduction:** since 2026-12-23 the training code and the three configurations are in this repository
-([how](../../REPRODUCE.md)). The weights are not published yet.
+([how](../../REPRODUCE.md)). Weights: `phoenix fetch`.
 
 The first walking commands on the GO2 under-tracked (about 60 % of the forward distance and
 20 % of the commanded turn). An active breakaway probe on the robot measured joint static

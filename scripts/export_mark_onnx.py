@@ -6,8 +6,8 @@
 Writes ``policy.onnx`` (input ``obs`` (N, 58), output ``action`` (N, 12), the raw mean action,
 no normaliser: the checkpoint has none and the script refuses one that does) and
 ``manifest.json`` (sha256 of checkpoint, spec.json, ONNX, deploy contract; static parity).
-The binaries stay local (checkpoints/ is gitignored; the ONNX is not published while the
-NVIDIA terms are unclear, see THIRD_PARTY.md); the manifest is small and can be committed.
+The binaries stay local (checkpoints/ is gitignored; released ones are release assets,
+see THIRD_PARTY.md); the manifest is small and can be committed.
 
 Static parity here is torch vs onnxruntime vs the numpy forward on random and boundary
 inputs. The closed-loop parity (same comparison on 100k+ real observations) is

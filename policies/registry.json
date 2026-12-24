@@ -2,7 +2,8 @@
   "schema": "phoenix-policy-registry/v1",
   "repository": "yusufdxb/go2-phoenix",
   "release": "v1.0.0",
-  "weights": "Not published yet. The license terms of the training simulator do not say whether trained weights may be redistributed; NVIDIA was asked on 2026-12-23.",
+  "license": "MIT",
+  "weights": "Release assets under the MIT license. Download them with: phoenix fetch",
   "policies": {
     "walk-a": {
       "title": "Walk, original",
@@ -167,7 +168,7 @@
         "seed": 71,
         "iteration": 1499,
         "commit": "59269a64018082d65022b6e11a6f362660008c9d",
-        "fine_tuned_from": "earlier tall walkers, not released",
+        "fine_tuned_from": "walk-c, through natgait_s71_r3 and earlier tall walkers, not released (policies/lineage.json)",
         "retrainable": false
       },
       "evidence": {

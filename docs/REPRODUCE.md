@@ -1,8 +1,7 @@
 # Reproduce Phoenix
 
-**Weights:** not published yet, pending an answer from NVIDIA on redistribution. Marked **(weights)** below is what
-waits for them. Their hashes are fixed in [`policies/registry.json`](../policies/registry.json) already, and
-`phoenix fetch` will download and check them as soon as they are release assets. No code has to change.
+The weights are assets of the v1.0.0 release. Their hashes are fixed in [`policies/registry.json`](../policies/registry.json);
+`phoenix fetch` checks every file and refuses one that differs.
 
 ## 1. Install, and run the policies
 
@@ -10,8 +9,8 @@ waits for them. Their hashes are fixed in [`policies/registry.json`](../policies
 git clone https://github.com/yusufdxb/go2-phoenix.git && cd go2-phoenix
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[play]"
-phoenix fetch --model-only && phoenix verify
-phoenix play        # (weights)
+phoenix fetch && phoenix verify
+phoenix play
 ```
 
 For exactly the versions this release was tested with, on Python 3.10 to 3.12:
@@ -25,13 +24,13 @@ The robot model (30 MB) comes from MuJoCo Menagerie at a pinned commit, every fi
 ## 2. Reproduce the results: about a minute
 
 ```bash
-phoenix bench                                                        # simulation benchmark (weights)
+phoenix bench                                                        # simulation benchmark
 python docs/evidence/2026-10-20_abc_hardware/recompute.py            # walking trial, from the tape readings
 python docs/evidence/2026-11-05_mark_hardware/recompute.py --check   # MARK, from the robot's telemetry
 ```
 
 `phoenix bench` ends with "Matches the published results" or lists what differs by more than its tolerance.
-The studies rerun with `scripts/study_transition_blend.py` and `scripts/study_target_clip.py` (weights).
+The studies rerun with `scripts/study_transition_blend.py` and `scripts/study_target_clip.py`.
 
 ## 3. Retrain: a GPU and Isaac Lab
 
@@ -43,7 +42,7 @@ phoenix fetch --checkpoints walk-a
 PYTHON=/path/to/isaaclab/python ARMS="B C D" SEEDS="60" scripts/train_friction_arms.sh
 ```
 
-The checkpoint of `walk-a` is a weight file too **(weights)**; to start without it, train the policy from nothing first,
+To start without the checkpoint of `walk-a`, train the policy from nothing first,
 below, and pass it as `BASE`. The script fine-tunes `walk-a` with measured friction (B), broad friction (C) and none (D): 1,000 iterations on
 4,096 robots each. For a policy from nothing:
 
@@ -52,7 +51,7 @@ python scripts/train_velocity.py --spec vnext3 --seed 47 --num-envs 8192 --max-i
     --run-name walk --headless
 ```
 
-Then export and score. This works without our weights:
+Then export and score. This works with any walker you trained:
 
 ```bash
 python -m phoenix.sim2real.export --checkpoint model_3749.pt --output policy.onnx --verify
@@ -60,7 +59,8 @@ python scripts/score_walkers.py policy.onnx
 ```
 
 PhysX on a GPU is not bit-reproducible. The same seed gives a similar policy, not the same file.
-MARK trains with `scripts/train_mark.py`; see [which policies can be retrained](../policies/README.md).
+MARK trains with `scripts/train_mark.py`; see [which policies can be retrained](../policies/README.md)
+and [how each was reached](../policies/lineage.json).
 
 ## 4. The robot: not yet
 

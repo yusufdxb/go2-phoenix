@@ -53,7 +53,7 @@ Claims with a reproducible artifact in this repo or a captured log.
 - **Control for the October trial, simulation (2026-12-23)**: preregistered; fine-tuning without joint friction covers
   63 to 64 % of the distance (3 seeds), the original 61 %, with friction 91 to 108 % (5 seeds). Turning is unclear.
   [docs/evidence/2026-12-23_friction_control/](docs/evidence/2026-12-23_friction_control/README.md)
-- **Released policies in MuJoCo (2026-12-23)**: `phoenix bench` reruns `benchmarks/v1.json` (it needs the weights, which are not published yet); it matched on
+- **Released policies in MuJoCo (2026-12-23)**: `phoenix bench` reruns `benchmarks/v1.json`; it matched on
   MuJoCo 3.5 and 3.17. Stand up, walk, stop, MARK, walk, sit completes in 39, 40 and 38 of 40 randomized episodes
   for the three policy sets.
 - **The 0.175 rad clip of the deploy nodes on main, simulation**: no released walker walks with it, 15 of 15 cases
