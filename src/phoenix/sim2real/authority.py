@@ -166,6 +166,7 @@ class Response:
         """Control ended. Nothing changes if no target had been followed."""
         if self._followed and self._lost_ns is None:
             self._lost_ns = self._since_ns = now_ns
+            self._held = None  # it was the posture before the run
 
     @property
     def folded(self) -> bool:
@@ -221,6 +222,8 @@ class Response:
         if blind:
             self._since_ns = now_ns
             self._gains = (SOFT_KP, SOFT_KD)
+            if self._held is None:  # no posture has been read since the loss
+                self._held = self._sent.copy()
             self._sent = self._course()
             return self._sent, *self._gains
         self._down = float(np.abs(q - FOLDED).max()) < DOWN_RAD

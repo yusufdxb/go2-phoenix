@@ -624,3 +624,41 @@ def test_random_orders_of_events() -> None:
     print(result)
     assert not result["violations"], result["examples"]
     assert result["drove"] > 50  # else it would say nothing
+
+
+def test_without_robot_state_the_last_target_stays(monkeypatch, tmp_path) -> None:
+    """/lowstate stops while the policy drives. From 0.5 s on the joints are soft, but the target must not go
+    back to the posture that the bridge held before the run, as it did: the robot may have lain then.
+    """
+    from .ros_fabric import NS, Stack
+
+    s = Stack(monkeypatch, tmp_path)
+    s.fabric.run_for(4.0)
+    assert s.states[-1] == "driving"
+    sent, publish = [], s.bridge._publish
+
+    def spy(now_ns, target, kp, kd):  # noqa: ANN001, ANN202
+        sent.append((now_ns, np.array(target), kp))
+        publish(now_ns, target, kp, kd)
+
+    s.bridge._publish = spy
+    s.robot_alive, t0 = False, s.fabric.now_ns
+    s.fabric.run_for(1.1)  # lowering begins 1 s after the loss
+    assert s.states[-1].startswith("lost") and sent[-1][0] > t0 + 1.05 * NS
+    after = [(q, kp) for _, q, kp in sent if kp != 25.0]
+    assert {kp for _, kp in after} == {20.0, 5.0}
+    for q, _ in after:
+        np.testing.assert_allclose(q, s.bridge._last_target_unitree, atol=1e-6)
+
+
+@pytest.mark.parametrize("mode", ["hold", "lower"])
+def test_the_response_needs_no_posture_from_before(mode) -> None:
+    from phoenix.sim2real.authority import Response
+
+    q, ms = np.array([0, 0.8, -1.5] * 4, np.float32), 1_000_000
+    r = Response(20.0, 1.0, 0.02, mode)
+    r.drove(q + 0.1, 180 * ms)
+    r.lost(200 * ms)
+    for k in range(200):
+        c = r.command((200 + 20 * k) * ms, q, 0, 1.0, False)
+        assert c is None or (np.all(np.isfinite(c[0])) and c[1] > 0)

@@ -2,6 +2,11 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-23: the target stays when the robot's state is lost
+
+- When `/lowstate` stopped while the policy drove, the soft hold from 0.5 s on went back to the posture from before the run. It keeps the last target now,
+  as documented. Tested in software only.
+
 ## 1.0.0-rc1, 2026-12-23: policies, playground, skills
 
 - **Seven policies documented** with configurations, hashes and limits, and the code that trained them. The weights
