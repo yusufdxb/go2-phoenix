@@ -2,6 +2,15 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 1.0.0, 2026-12-24: the weights
+
+- **The weights of the seven policies are release assets**, under the MIT license, as ONNX and as PyTorch checkpoints. `phoenix fetch`
+  gets them. They are the files whose hashes were pinned in 1.0.0-rc1.
+- `policies/lineage.json`: every stage from the random initialization to each policy. Corrected: `walk-tall` goes back to
+  `walk-c`; before, only "earlier tall walkers" was given.
+- `THIRD_PARTY.md`: the motor model with delay and parts of the training tasks are adapted from Isaac Lab. That notice was missing.
+- No change to what the motors get. **Still not ready for a robot:** see [SAFETY.md](SAFETY.md).
+
 ## 2026-12-23: the target stays when the robot's state is lost
 
 - When `/lowstate` stopped while the policy drove, the soft hold from 0.5 s on went back to the posture from before the run. It keeps the last target now,

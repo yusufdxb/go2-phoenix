@@ -67,11 +67,11 @@ jobs:
           /tmp/locked/bin/phoenix policies
       - name: Download the robot model and check every file
         run: phoenix fetch --model-only && phoenix verify
-      - name: Policy weights, once they are published
+      - name: Policy weights, from the release
         id: weights
         run: |
           if phoenix fetch; then echo "ready=yes" >> "$GITHUB_OUTPUT"
-          else echo "::notice::policy weights are not published yet; their tests are skipped"; fi
+          else echo "::notice::the policy weights could not be downloaded; their tests are skipped"; fi
       - name: Whole suite, with MuJoCo
         run: pytest tests -m "not sim and not ros"
       - name: Evidence

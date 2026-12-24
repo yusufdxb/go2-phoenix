@@ -6,7 +6,7 @@ The repository holds the training configurations and manifests, not the weights.
 downloaded on request and checked against the hashes in the registry before they are put in place:
 
 * the MuJoCo model of the GO2 (MuJoCo Menagerie, BSD-3-Clause, one pinned commit);
-* the policy weights as ONNX, and the PyTorch checkpoints (GitHub release assets, once published).
+* the policy weights as ONNX, and the PyTorch checkpoints (GitHub release assets).
 
 Standard library only.
 """

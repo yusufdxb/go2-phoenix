@@ -6,12 +6,11 @@ Learned motor skills for the Unitree GO2, trained in simulation, run on the robo
 
 *The playground: the learned policies in MuJoCo, driven from the browser. The networks compute every step; standing up and sitting down are scripted, and the page says which is which.*
 
-> **The policy weights are not published yet.** The license terms of the training simulator do not say whether trained weights may be passed on, so NVIDIA has been asked. Until then `phoenix play` and `phoenix bench` have nothing to run. Everything else works: the evidence, the training code, the simulator, and scoring a walker you trained yourself.
-
 ```bash
 git clone https://github.com/yusufdxb/go2-phoenix.git && cd go2-phoenix
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[play]"
+phoenix play                                                         # the playground; downloads weights and robot model once
 python docs/evidence/2026-10-20_abc_hardware/recompute.py            # the walking trial, from the tape readings
 python docs/evidence/2026-11-05_mark_hardware/recompute.py --check   # MARK, from the robot's telemetry
 ```
@@ -42,9 +41,9 @@ One robot, one floor, 0.3 m/s, tape-measured, balanced order, exact permutation 
 
 | | |
 |---|---|
-| [Seven policies](policies/README.md) | training configs, hashes, and what each has *not* been shown to do; weights to follow |
+| [Seven policies](policies/README.md) | weights, training configs, [lineage](policies/lineage.json), and what each has *not* been shown to do |
 | [Skills](docs/SKILLS.md) | one interface for learned and scripted skills, one owner of the joints per tick; with blending off, the same targets as the code that ran on the robot |
-| [Benchmark](docs/REPRODUCE.md) | `phoenix bench`: tracking, pushes, payload, friction, and the whole sequence; needs the weights, [results](benchmarks/v1.json) |
+| [Benchmark](docs/REPRODUCE.md) | `phoenix bench`: tracking, pushes, payload, friction, and the whole sequence, [results](benchmarks/v1.json) |
 | [Training](docs/REPRODUCE.md#3-retrain-a-gpu-and-isaac-lab) | Isaac Lab, PPO; runs on a consumer GPU with 12 GB |
 | [ROS 2 deployment](docs/command_ownership.md) | software-tested only, see below |
 
@@ -58,4 +57,4 @@ Also open: turning on the robot falls far short with `walk-a` and is untested wi
 
 [Reproduce](docs/REPRODUCE.md) · [Results and limits](docs/RESULTS.md) · [Evidence ledger](EVIDENCE.md) · [Next experiments](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Changelog](docs/changelog.md)
 
-MIT license, [third-party material](THIRD_PARTY.md). [Citation](CITATION.cff)
+MIT license, code and weights; [third-party material](THIRD_PARTY.md). [Citation](CITATION.cff)
