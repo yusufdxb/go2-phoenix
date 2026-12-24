@@ -382,7 +382,7 @@ def _run(args: argparse.Namespace, simulation_app) -> int:  # noqa: ANN001
     curriculum_obj = getattr(env.unwrapped, ENV_CURRICULUM_ATTR, None)
 
     # Post-construction realized dump: what the live event manager / actuators
-    # ACTUALLY carry, not what the cfg asked for. See reference_phoenix_unwired_config_blocks.
+    # ACTUALLY carry, not what the cfg asked for.
     dump = _realized_dump(env)
     dump_path = log_dir / "realized_dr_dump.json"
     dump_path.write_text(json.dumps(dump, indent=2, default=str))

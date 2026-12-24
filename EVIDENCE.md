@@ -1,6 +1,6 @@
 # Evidence Index
 
-Last reviewed: 2026-12-23 (MARK recomputed from telemetry; policies and benchmark released). This page exists so a reviewer can see, at a glance,
+Last reviewed: 2026-12-23 (MARK recomputed from telemetry; policies documented, benchmark added). This page exists so a reviewer can see, at a glance,
 what is **verified by reproducible artifact**, what is **inferred from
 indirect evidence**, and what is **open** in this repo. If a
 claim in the README is not listed here as Verified, treat it as Inferred or
@@ -59,9 +59,8 @@ Claims with a reproducible artifact in this repo or a captured log.
 - **The 0.175 rad clip of the deploy nodes on main, simulation**: no released walker walks with it, 15 of 15 cases
   fail; all 15 walk with the torque limit of the hardware runs.
   [docs/evidence/2026-12-23_target_clip/](docs/evidence/2026-12-23_target_clip/README.md)
-- **753 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
-  (re-measured 2026-12-22 with the CI command in a clean Python 3.10
-  venv with `.[dev,real]`, no torch: 753 passed, 6 skipped, 194 deselected). Coverage
+- **1253 unit tests green in CI**: `pytest tests -m "not sim and not ros"`
+  (counted in CI on 2026-12-23, Python 3.10, no torch). Coverage
   listed in [docs/DEVELOPMENT.md Tests](docs/DEVELOPMENT.md#tests). CI configured to lazy-import torch
   (commit `f235171`).
 - **ONNX↔torch parity gate**: `verify_deploy` reports max abs-diff

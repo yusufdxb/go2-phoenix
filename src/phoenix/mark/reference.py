@@ -5,7 +5,7 @@ PRE), the episode's hold duration and the stage's ``shift`` / ``amplitude``. The
 same functions feed the training env (observation + reward), the evaluation and
 the non-learning pose-tracking baseline, so all three mean the same motion.
 
-Torch is imported lazily (CI convention, ``feedback_phoenix_lazy_torch``).
+Torch is imported lazily: the unit tests run without it.
 """
 
 from __future__ import annotations

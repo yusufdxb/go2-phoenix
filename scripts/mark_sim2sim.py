@@ -7,7 +7,7 @@ actuator in Python, 200 Hz physics, 50 Hz control), the 45-D walking observation
 (:func:`phoenix.velocity.observation.build_actor_observation`) and
 :class:`phoenix.sim2sim.dc_motor.TargetDelay`. The 13 marking terms come from
 :func:`phoenix.mark.reference.reference`, the same clock the Isaac env uses, and success
-is decided by :mod:`phoenix.mark.metrics`, the same rules as ``scripts/eval_mark.py``.
+is decided by :mod:`phoenix.mark.metrics`.
 
 Each episode starts standing (the robot's own stand-up is out of scope here: on the GO2
 Phase 0 is Phoenix's existing stand mechanism), runs the Phase 0 policy check (frozen PRE,
@@ -36,7 +36,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--checkpoint", type=Path, default=None)
     p.add_argument("--controller", choices=["policy", "baseline"], default="policy",
-                   help="baseline = the open-loop pose tracker of scripts/eval_mark.py (no learning)")
+                   help="baseline = an open-loop pose tracker (no learning)")
     p.add_argument("--pose-check", type=Path, default=REPO / "results/mark/pose_check.json")
     p.add_argument("--kp", type=float, default=None, help="baseline only: PD stiffness (policy: trained 25)")
     p.add_argument("--kd", type=float, default=None, help="baseline only: PD damping (policy: trained 0.5)")
@@ -45,7 +45,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--profile", choices=["real_go2", "isaac_matched", "menagerie_raw"], default="real_go2",
                    help="MuJoCo plant (phoenix.sim2sim.model). real_go2 = Phoenix's sim2sim gate plant (rotor\n                        armature). isaac_matched (armature 0), what runs before 2026-10-21 used, cannot hold\n                        the default pose with zero action at kp 25 (base 0.198 m, max |q - q0| 0.65 rad) where\n                        Isaac and real_go2 both stand (0.287 / 0.272 m, calf sag 0.22-0.26 rad)")
     p.add_argument("--start", choices=["handover", "drop"], default="handover",
-                   help="handover = Phase 0 as eval_mark: scripted PD stand (--standup-kp/kd) for --settle-s,\n                        then the policy acts with kd 0.5 while kp blends to 25 over --handover-s, then the\n                        3 s policy check; drop = policy from the first tick (runs before 23:30)")
+                   help="handover = Phase 0 as in training: scripted PD stand (--standup-kp/kd) for --settle-s,\n                        then the policy acts with kd 0.5 while kp blends to 25 over --handover-s, then the\n                        3 s policy check; drop = policy from the first tick (runs before 23:30)")
     p.add_argument("--standup-kp", type=float, default=60.0)
     p.add_argument("--standup-kd", type=float, default=2.0)
     p.add_argument("--settle-s", type=float, default=1.5)

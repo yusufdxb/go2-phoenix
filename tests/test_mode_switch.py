@@ -211,7 +211,7 @@ def test_yaw_only_cmd_enters_walk_via_yaw_scale(cfg: ModeSwitchCfg) -> None:
 
 # --- rollout integration ---------------------------------------------------
 # Exercises the full state machine against a cmd sequence that matches the
-# CaresLab hardware gate 8a plan: 100 ticks of cmd=0, 100 ticks of cmd=0.3,
+# hardware gate 8a plan: 100 ticks of cmd=0, 100 ticks of cmd=0.3,
 # 100 ticks of cmd=0. Expect exactly one STAND→WALK and one WALK→STAND
 # transition, each 25 ticks.
 

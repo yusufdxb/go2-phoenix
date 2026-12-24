@@ -7,7 +7,7 @@ scripts and the CI tests all read. Pure Python: no torch, no Isaac Lab.
 The behavior
 ------------
 After Phoenix's own stand-up (``FIX_STAND`` then the measured-state handoff, see
-:mod:`phoenix.mark.sequence`) the policy runs one phase-conditioned sequence::
+the evaluation) the policy runs one phase-conditioned sequence::
 
     PRE      hold the normal stance                 (random 3-5 s in training)
     SHIFT    move the CoM over FL, FR, RL           (shift_s)
@@ -195,7 +195,7 @@ class MarkStage:
 
 def default_stages() -> tuple[MarkStage, ...]:
     """Stages A-F of the brief. Stage G (full sequence from the folded pose,
-    stand-up first) is the evaluation (``scripts/eval_mark.py``), not a level."""
+    stand-up first) is the evaluation, not a level."""
     return (
         MarkStage("A", 0.0, 0.0, (2.0, 3.0), 0.0, "stable four-leg standing through the clock"),
         MarkStage("B", 1.0, 0.0, (2.0, 3.0), 0.0, "controlled weight shift, no lift"),
@@ -232,7 +232,7 @@ class MarkCurriculumSpec:
     #: rollouts; the gate counts only them, so it measures the deterministic policy that the
     #: evaluation runs. Measured 2026-10-20 (model_800, stage A, 128 envs): mean actions
     #: recovered 101/110 standing envs, sampled actions (std 0.28) 0/128 even stood.
-    #: Caveat (codex review 2026-10-21): the probes' mean actions go into PPO's rollout
+    #: Caveat (2026-10-21): the probes' mean actions go into PPO's rollout
     #: storage as if sampled from the Gaussian, which biases the update (mostly the std).
     #: Runs that do not need the gate (``--pin-stage``) set it to 0.
     probe_fraction: float = 0.1
@@ -319,7 +319,7 @@ def default_reward_terms() -> tuple[MarkRewardTerm, ...]:
         MarkRewardTerm("touchdown_speed", "phoenix:touchdown_speed_l2", -2.0,
                        "(m/s)^2 lifted-foot vertical speed while within 4 cm of the ground",
                        "slamming the leg back down", {"height_m": 0.04}),
-        # added 2026-10-21 (round 4, codex review): model_4399 failed the Isaac Phase 0 check on
+        # added 2026-10-21 (round 4): model_4399 failed the Isaac Phase 0 check on
         # gyro 129, dq 67, qerr 22 of 139 timeouts; at the check limits the existing terms cost
         # almost nothing (ang_vel_xy at 0.3 rad/s: 0.018; stand_pose_max at 0.20 rad: 0.018).
         # Linear above HALF the check limits; the check limits themselves are unchanged.
@@ -402,7 +402,7 @@ class MarkSuccessSpec:
     #: Weight-shift-stage (B) success: margin >= this while the shift weight is 1.
     shift_margin_fraction: float = 0.8
     #: Quiet-stance check = the evaluation's Phase 0 policy check
-    #: (:class:`phoenix.mark.sequence.Phase0Params` + HandoffCriteria gyro / tilt):
+    #: (the Phase 0 checks, gyro and tilt):
     #: ``stand_check_ticks`` consecutive control steps with every bound met. Training
     #: tracks it in PRE (logged per phase, not part of stage success).
     stand_check_max_q_err_rad: float = 0.20

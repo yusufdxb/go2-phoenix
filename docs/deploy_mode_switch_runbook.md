@@ -9,8 +9,8 @@ On the dev workstation (host):
 - Confirm `checkpoints/phoenix-flat/v3b/policy.onnx` exists (export done 2026-04-19).
 - `rsync -avL` both dirs to T7 under `go2-phoenix/checkpoints/`.
 
-On CaresLab PC:
-- Mount T7 at `/media/careslab/T7 Storage`.
+On the lab PC:
+- Mount the T7.
 - `scp -r` of the two dirs into the Jetson's Phoenix checkout (`~/go2-phoenix/checkpoints/phoenix-flat/` and `~/go2-phoenix/checkpoints/phoenix-flat/v3b/`).
 
 On Jetson:
