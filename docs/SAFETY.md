@@ -13,6 +13,8 @@ Reviews in December found real defects in the deploy nodes. These fixes are merg
 - **Who has control** ([how it works](command_ownership.md)). After a short stall, the bridge handed control back to the policy by itself. Its hold also did not carry a standing robot: in simulation it sinks by about 24 cm within a second ([evidence](evidence/2026-12-22_command_ownership/sim_responses.jsonl)). Now every start needs the operator to release the button and press it again, and the operator chooses at the start what the robot does after a loss of control.
 - **Lost robot state while driving** ([#26](https://github.com/yusufdxb/go2-phoenix/pull/26)). About 0.5 s after `/lowstate` stopped, the target went back to the posture that the bridge had held before the run, with soft joints, instead of staying where it was. **Correction:** for a few hours on 2026-12-23 this page said that the bridge crashes then. It does not; the error came from testing one class outside of the bridge.
 
+- **Order of the deadman's messages** ([#29](https://github.com/yusufdxb/go2-phoenix/pull/29), in v1.0.1). If the bridge read the released button before the stop, the hold went back to the posture from before the run instead of keeping the last target, and the lowering never started. v1.0.0 has this defect.
+
 **Do not run this version on a robot.** Five problems are open on `main`:
 
 - **What the robot does after a loss of control is a proposal.** The bridge either keeps the last target or lowers the robot to the ground (experimental). Both allow more push than the policy gets, both were tested in simulation only, and the owner decides before any use on the robot. Until then, support the robot first.
