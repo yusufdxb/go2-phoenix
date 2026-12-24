@@ -1,6 +1,6 @@
 """Smoke test for scripts/harness_preflight.sh --mock.
 
-Runs the script's mock path end to end. The mock path skips T7 rsync, git
+Runs the script's mock path end to end. The mock path skips external drive rsync, git
 ff-only merge, verify_deploy, ROS2 bridge bringup, and physical confirmation
 prompts (auto-confirms). It still executes pytest on the harness self-tests,
 so this test would be self-referential if it ran via pytest. To avoid that

@@ -6,9 +6,12 @@ Release-style summary of past Phoenix milestones.
 
 - **The weights of the seven policies are release assets**, under the MIT license, as ONNX and as PyTorch checkpoints. `phoenix fetch`
   gets them. They are the files whose hashes were pinned in 1.0.0-rc1.
-- `policies/lineage.json`: every stage from the random initialization to each policy. Corrected: `walk-tall` goes back to
+- `policies/lineage.json`: every stage from the random initialization to each policy, and which links are checked and which inferred. The
+  checkpoint of one stage of the MARK policies, `mark_s42_r6`, is missing. Corrected: `walk-tall` goes back to
   `walk-c`; before, only "earlier tall walkers" was given.
 - `THIRD_PARTY.md`: the motor model with delay and parts of the training tasks are adapted from Isaac Lab. That notice was missing.
+- **CI ran without PyTorch**, so the tests of the training configuration were skipped, and two of their golden files were broken without
+  notice. PyTorch is installed now, and a skipped test that is not on a short list fails the run.
 - No change to what the motors get. **Still not ready for a robot:** see [SAFETY.md](SAFETY.md).
 
 ## 2026-12-23: the target stays when the robot's state is lost

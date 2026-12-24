@@ -1,171 +1,212 @@
 {
-  "schema": "phoenix-policy-lineage/v1",
+  "schema": "phoenix-policy-lineage/v2",
   "note": "How each released checkpoint was reached, oldest stage first. The intermediate checkpoints are not released; their hashes are given so that they can be recognized.",
-  "checked": "2026-12-24: every stage against the archived files. Weight distance and optimizer step counts agree with each link.",
-  "not_checked": "mark_s42_r6: its checkpoint is not in the archive. The next run records it as its start, and the step counts of the runs on both sides fit.",
+  "checked": "2026-12-24",
+  "what_a_hash_shows": "That a file is the one named here. A hash does not show which file a run started from, so this is not a cryptographic chain of custody.",
+  "links": {
+    "direct": "The checkpoint of this stage and the one it started from are both archived. The first checkpoint that the stage saved was compared with its start: network weights, and optimizer step count where the optimizer was kept. Later stages of the same run follow from its own files.",
+    "inferred": "At least one of the two checkpoints is missing, or the statement rests on records and statistics."
+  },
+  "inferred_parts": {
+    "random initialization": "The seed 47 run records no start checkpoint. Its first saved checkpoint, after 20 optimizer steps, has the weight statistics of the default PyTorch initialization. The network from before those steps was not saved.",
+    "mark_s42_r6": "Its checkpoint is not archived, so its hash is unknown and it was not examined. That it lies between mark_s42_r5 and mark_r7_off_s2 rests on three things: the record of mark_r7_off_s2 names it, with iteration 5399, as its start; the optimizer step counts of the two neighbors fit; their network weights differ by 1.0 % (cosine 1.000). mark-short and mark-tall come after it, so their ancestry before mark_r7_off_s2 is inferred."
+  },
   "policies": {
     "walk-a": {
       "starts_from": "random initialization",
+      "ancestry": "direct back to the first saved checkpoint of the seed 47 run",
       "stages": [
         {
           "run": "walk_vnext3c_seed47",
           "iteration": 0,
-          "sha256": "03ca71a466297322965277daffc231470cf234978c0dae87615b35ebdc4fa36e"
+          "sha256": "03ca71a466297322965277daffc231470cf234978c0dae87615b35ebdc4fa36e",
+          "link": "inferred"
         },
         {
           "run": "walk_vnext3c_seed47",
           "iteration": 1500,
-          "sha256": "c022b76641205094f91e3d4d19d6c969346c7c5306d116bbeeead9a92e4ece0b"
+          "sha256": "c022b76641205094f91e3d4d19d6c969346c7c5306d116bbeeead9a92e4ece0b",
+          "link": "direct"
         },
         {
           "run": "walk_vnext3c_seed47",
           "iteration": 2750,
-          "sha256": "e03013d19ccc5df92a58762f8b76566a745c131534e8949ff1275739378198e4"
+          "sha256": "e03013d19ccc5df92a58762f8b76566a745c131534e8949ff1275739378198e4",
+          "link": "direct"
         }
       ]
     },
     "walk-b": {
       "starts_from": "walk-a",
+      "ancestry": "direct back to the first saved checkpoint of the seed 47 run",
       "stages": [
         {
           "run": "fm_B_s62",
           "iteration": 3749,
-          "sha256": "a3bcbc3555dce9826c63032d44a1b70a21182bc1e10131782045fba22fa55ed0"
+          "sha256": "a3bcbc3555dce9826c63032d44a1b70a21182bc1e10131782045fba22fa55ed0",
+          "link": "direct"
         }
       ]
     },
     "walk-c": {
       "starts_from": "walk-a",
+      "ancestry": "direct back to the first saved checkpoint of the seed 47 run",
       "stages": [
         {
           "run": "fm_C_s60",
           "iteration": 3749,
-          "sha256": "2cb90346dfaa8badb56ec7a1c00e2105bb52f1df6b32f4d13949c8942963fb0e"
+          "sha256": "2cb90346dfaa8badb56ec7a1c00e2105bb52f1df6b32f4d13949c8942963fb0e",
+          "link": "direct"
         }
       ]
     },
     "walk-tall": {
       "starts_from": "walk-c",
+      "ancestry": "direct back to the first saved checkpoint of the seed 47 run",
       "stages": [
         {
           "run": "natgait_s71_r2",
           "iteration": 4048,
-          "sha256": "bec74710539f6f4c87d7744d5712e94f403de586d80eb3b1e640909d897fd8db"
+          "sha256": "bec74710539f6f4c87d7744d5712e94f403de586d80eb3b1e640909d897fd8db",
+          "link": "direct"
         },
         {
           "run": "natgait_s71_r3",
           "iteration": 7400,
-          "sha256": "9597cfa77d650318b9e4218a6efd17fce346a97d87e331f8055ad4d26da589bb"
+          "sha256": "9597cfa77d650318b9e4218a6efd17fce346a97d87e331f8055ad4d26da589bb",
+          "link": "direct"
         },
         {
           "run": "tall_walker_r1",
           "iteration": 1999,
-          "sha256": "6b06320717acf753154f4037917a99a46e2a04982758f8d4a3f41b2e2ca77457"
+          "sha256": "6b06320717acf753154f4037917a99a46e2a04982758f8d4a3f41b2e2ca77457",
+          "link": "direct"
         },
         {
           "run": "tall_walker_r2Ap",
           "iteration": 1499,
-          "sha256": "1af08719bf2ae6704222f76bb1473ba62792af27f764bcb7c3406242b069cd69"
+          "sha256": "1af08719bf2ae6704222f76bb1473ba62792af27f764bcb7c3406242b069cd69",
+          "link": "direct"
         },
         {
           "run": "tall_walker_r3",
           "iteration": 1499,
-          "sha256": "483a546f77d20f939b636ed3602163ac3ecfa2993b00f54a8214e6903ef93e28"
+          "sha256": "483a546f77d20f939b636ed3602163ac3ecfa2993b00f54a8214e6903ef93e28",
+          "link": "direct"
         }
       ]
     },
     "walk-tall-fast": {
       "starts_from": "walk-tall",
+      "ancestry": "direct back to the first saved checkpoint of the seed 47 run",
       "stages": [
         {
           "run": "tall_fast_r1",
           "iteration": 300,
-          "sha256": "cd17576136aad4c288167548d8f1be73cd79659568eb2e2acbc7b4b58aba3d73"
+          "sha256": "cd17576136aad4c288167548d8f1be73cd79659568eb2e2acbc7b4b58aba3d73",
+          "link": "direct"
         }
       ]
     },
     "mark-short": {
       "starts_from": "walk-a",
+      "ancestry": "inferred before mark_r7_off_s2",
       "stages": [
         {
           "run": "mark_s42",
           "iteration": 800,
-          "sha256": "d087fe91bf80e84d0d11e9bb862dba9090281a49d623c1ea5deda6d09c7c6677"
+          "sha256": "d087fe91bf80e84d0d11e9bb862dba9090281a49d623c1ea5deda6d09c7c6677",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r1",
           "iteration": 1100,
-          "sha256": "fdf6eefa0b1bfa4b35883d2338d50772dbe2c1995da23d149f10a15770f9c0b4"
+          "sha256": "fdf6eefa0b1bfa4b35883d2338d50772dbe2c1995da23d149f10a15770f9c0b4",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r2",
           "iteration": 1300,
-          "sha256": "94ff832c7b8c0168b3d2ad5befafba8573373102a970434654bd8990537c4417"
+          "sha256": "94ff832c7b8c0168b3d2ad5befafba8573373102a970434654bd8990537c4417",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r3",
           "iteration": 1600,
-          "sha256": "db411e4c9f926741249c9a0738aeece71b97f2516822033bcf47752ecf93e95a"
+          "sha256": "db411e4c9f926741249c9a0738aeece71b97f2516822033bcf47752ecf93e95a",
+          "link": "direct"
         },
         {
           "run": "mark_s42_b2",
           "iteration": 2000,
-          "sha256": "cc3c0d9dcc1c0af96607301ad0823cdd14e66c27cc2450cfd1fdac16f3c3f34f"
+          "sha256": "cc3c0d9dcc1c0af96607301ad0823cdd14e66c27cc2450cfd1fdac16f3c3f34f",
+          "link": "direct"
         },
         {
           "run": "mark_s42_b3",
           "iteration": 2799,
-          "sha256": "0039f7ffc138e3bdf7a90ef7712ef7f6e327af37647abbae4afb934dadba791f"
+          "sha256": "0039f7ffc138e3bdf7a90ef7712ef7f6e327af37647abbae4afb934dadba791f",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r4",
           "iteration": 3599,
-          "sha256": "f80b62828bf0cb2799c35a9989096de19735dcf53fdc98a57b94e3693ff8e2d6"
+          "sha256": "f80b62828bf0cb2799c35a9989096de19735dcf53fdc98a57b94e3693ff8e2d6",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r5",
           "iteration": 4399,
-          "sha256": "3f14cd454dc9d3eec9fcb794a25e24a1cf7feb763fdd0b4a06b257c28feefdcc"
+          "sha256": "3f14cd454dc9d3eec9fcb794a25e24a1cf7feb763fdd0b4a06b257c28feefdcc",
+          "link": "direct"
         },
         {
           "run": "mark_s42_r6",
           "iteration": 5399,
-          "sha256": null
+          "sha256": null,
+          "link": "inferred"
         },
         {
           "run": "mark_r7_off_s2",
           "iteration": 6398,
-          "sha256": "c2b28099127ad7a1d6f9c6c20bef52cf01799521ea8f9ae5c12742e0db4b007c"
+          "sha256": "c2b28099127ad7a1d6f9c6c20bef52cf01799521ea8f9ae5c12742e0db4b007c",
+          "link": "inferred"
         },
         {
           "run": "mark_r9_nat_s4",
           "iteration": 7898,
-          "sha256": "9cebf25fd08474737c9cef8bccb44de674e9d533dc58640074e5a92d9f488d9d"
+          "sha256": "9cebf25fd08474737c9cef8bccb44de674e9d533dc58640074e5a92d9f488d9d",
+          "link": "direct"
         }
       ]
     },
     "mark-tall": {
       "starts_from": "mark-short",
+      "ancestry": "inferred before mark_r7_off_s2",
       "stages": [
         {
           "run": "mark_r10_C",
           "iteration": 9898,
-          "sha256": "dc360febf8296db8444a2521d4e22968f2e10bf70ce22df8a55a1e99882eb794"
+          "sha256": "dc360febf8296db8444a2521d4e22968f2e10bf70ce22df8a55a1e99882eb794",
+          "link": "direct"
         },
         {
           "run": "tall_mark_r1",
           "iteration": 11897,
-          "sha256": "a36fe2db7d168b2acb63955cf46cb8fdfee5dcee93bafc55b3e4cab2d3326023"
+          "sha256": "a36fe2db7d168b2acb63955cf46cb8fdfee5dcee93bafc55b3e4cab2d3326023",
+          "link": "direct"
         },
         {
           "run": "tall_mark_r2",
           "iteration": 14396,
-          "sha256": "3086052bae3b4c79d3de820f7b8106dbd340b925737b562afea8cbe71481d873"
+          "sha256": "3086052bae3b4c79d3de820f7b8106dbd340b925737b562afea8cbe71481d873",
+          "link": "direct"
         },
         {
           "run": "tall_mark_r3",
           "iteration": 16895,
-          "sha256": "c48039fdd40af5db81c4e8f3728f75ca006e7c20aa47be5f1b028d48a01257ab"
+          "sha256": "c48039fdd40af5db81c4e8f3728f75ca006e7c20aa47be5f1b028d48a01257ab",
+          "link": "direct"
         }
       ]
     }

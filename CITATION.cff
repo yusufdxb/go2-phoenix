@@ -2,6 +2,7 @@ cff-version: 1.2.0
 title: "go2-phoenix: learned motor skills for the Unitree GO2"
 message: "If you use this software, please cite it as below."
 type: software
+abstract: "Locomotion research for the Unitree GO2, validated in simulation. Not hardware-validated and not ready to deploy."
 authors:
   - given-names: Yusuf
     family-names: Guenena

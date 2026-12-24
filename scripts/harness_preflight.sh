@@ -9,7 +9,7 @@
 #   bash scripts/harness_preflight.sh --mock
 #
 # Optional env vars:
-#   T7_MOUNT          path to the T7 checkpoint root (default: /media/external/go2-phoenix)
+#   DRIVE_MOUNT       path to the external drive checkpoint root (default: /media/external/go2-phoenix)
 #   JETSON_REPO       repo root on Jetson (default: $HOME/workspace/go2-phoenix)
 #   PHOENIX_BRANCH    branch to ff-only (default: main)
 #   DEPLOY_CFG        deploy yaml (default: configs/sim2real/deploy_stand_v3.yaml)
@@ -25,7 +25,7 @@ if [[ "${1:-}" == "--mock" ]]; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-T7_MOUNT="${T7_MOUNT:-/media/external/go2-phoenix}"
+DRIVE_MOUNT="${DRIVE_MOUNT:-/media/external/go2-phoenix}"
 JETSON_REPO="${JETSON_REPO:-$HOME/workspace/go2-phoenix}"
 PHOENIX_BRANCH="${PHOENIX_BRANCH:-main}"
 DEPLOY_CFG="${DEPLOY_CFG:-configs/sim2real/deploy_stand_v3.yaml}"
@@ -70,20 +70,20 @@ if [[ $MOCK -eq 0 ]]; then
     require_bin ros2 "source /opt/ros/humble/setup.bash"
 fi
 
-# ---- P1: T7 -> Jetson rsync with md5 verification ---------------------------
-step "P1: rsync checkpoint + deploy yaml from T7"
+# ---- P1: external drive -> Jetson rsync with md5 verification ---------------------------
+step "P1: rsync checkpoint + deploy yaml from external drive"
 if [[ $MOCK -eq 1 ]]; then
-    c_yellow "[mock] skipping T7 rsync (no external drive mounted for self-test)"
+    c_yellow "[mock] skipping external drive rsync (no external drive mounted for self-test)"
 else
-    if [[ ! -d "$T7_MOUNT" ]]; then
-        halt "P1: T7 not mounted at $T7_MOUNT"
+    if [[ ! -d "$DRIVE_MOUNT" ]]; then
+        halt "P1: external drive not mounted at $DRIVE_MOUNT"
     fi
-    SRC_CKPT="$T7_MOUNT/$CKPT_DIR/"
+    SRC_CKPT="$DRIVE_MOUNT/$CKPT_DIR/"
     DST_CKPT="$JETSON_REPO/$CKPT_DIR/"
     mkdir -p "$DST_CKPT"
     rsync -av --checksum "$SRC_CKPT" "$DST_CKPT" | tee "$LOG_DIR/p1_rsync.log"
 
-    SRC_CFG="$T7_MOUNT/$DEPLOY_CFG"
+    SRC_CFG="$DRIVE_MOUNT/$DEPLOY_CFG"
     DST_CFG="$JETSON_REPO/$DEPLOY_CFG"
     if [[ -f "$SRC_CFG" ]]; then
         rsync -av --checksum "$SRC_CFG" "$DST_CFG"
@@ -95,7 +95,7 @@ else
             s_md5=$(md5sum "$SRC_CKPT/$f" | awk '{print $1}')
             d_md5=$(md5sum "$DST_CKPT/$f" | awk '{print $1}')
             if [[ "$s_md5" != "$d_md5" ]]; then
-                halt "P1: md5 mismatch on $f (T7=$s_md5 vs Jetson=$d_md5)"
+                halt "P1: md5 mismatch on $f (drive=$s_md5 vs Jetson=$d_md5)"
             fi
             c_green "P1: md5 match $f $s_md5"
         fi
