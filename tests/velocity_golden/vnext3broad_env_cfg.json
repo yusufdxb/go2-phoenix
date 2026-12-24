@@ -1,0 +1,2324 @@
+{
+ "__type__": "isaaclab_tasks.manager_based.locomotion.velocity.config.go2.flat_env_cfg.UnitreeGo2FlatEnvCfg",
+ "actions": {
+  "__type__": "isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg.ActionsCfg",
+  "joint_pos": {
+   "__type__": "isaaclab.envs.mdp.actions.actions_cfg.JointPositionActionCfg",
+   "asset_name": "robot",
+   "class_type": "isaaclab.envs.mdp.actions.joint_actions:JointPositionAction",
+   "clip": null,
+   "debug_vis": false,
+   "joint_names": [
+    "FL_hip_joint",
+    "FR_hip_joint",
+    "RL_hip_joint",
+    "RR_hip_joint",
+    "FL_thigh_joint",
+    "FR_thigh_joint",
+    "RL_thigh_joint",
+    "RR_thigh_joint",
+    "FL_calf_joint",
+    "FR_calf_joint",
+    "RL_calf_joint",
+    "RR_calf_joint"
+   ],
+   "offset": 0.0,
+   "preserve_order": false,
+   "scale": 0.25,
+   "use_default_offset": true
+  }
+ },
+ "commands": {
+  "__type__": "phoenix.velocity.env_cfg._build_commands_cfg.<locals>.CommandsCfg",
+  "base_velocity": {
+   "__type__": "phoenix.velocity.isaac_terms.ColdStartVelocityCommandCfg",
+   "asset_name": "robot",
+   "class_type": "<class phoenix.velocity.isaac_terms.ColdStartVelocityCommand>",
+   "cold_start_families": [
+    [
+     0,
+     0.15,
+     0.4,
+     1.0
+    ],
+    [
+     0,
+     -0.3,
+     -0.15,
+     2.0
+    ],
+    [
+     1,
+     0.15,
+     0.3,
+     1.0
+    ],
+    [
+     1,
+     -0.3,
+     -0.15,
+     1.0
+    ],
+    [
+     2,
+     0.3,
+     0.8,
+     1.0
+    ],
+    [
+     2,
+     -0.8,
+     -0.3,
+     1.0
+    ]
+   ],
+   "cold_start_settle_s": [
+    0.5,
+    1.5
+   ],
+   "current_vel_visualizer_cfg": {
+    "__type__": "isaaclab.markers.visualization_markers_cfg.VisualizationMarkersCfg",
+    "markers": {
+     "arrow": {
+      "__type__": "isaaclab.sim.spawners.from_files.from_files_cfg.UsdFileCfg",
+      "activate_contact_sensors": false,
+      "articulation_props": null,
+      "collision_props": null,
+      "copy_from_source": true,
+      "deformable_props": null,
+      "fixed_tendons_props": null,
+      "func": "isaaclab.sim.spawners.from_files.from_files:spawn_from_usd",
+      "joint_drive_props": null,
+      "mass_props": null,
+      "rigid_props": null,
+      "scale": [
+       0.5,
+       0.5,
+       0.5
+      ],
+      "semantic_tags": null,
+      "spatial_tendons_props": null,
+      "spawn_path": null,
+      "usd_path": "https://omniverse-content-staging.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Props/UIElements/arrow_x.usd",
+      "variants": null,
+      "visible": true,
+      "visual_material": {
+       "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+       "diffuse_color": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "emissive_color": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+       "metallic": 0.0,
+       "opacity": 1.0,
+       "roughness": 0.5
+      },
+      "visual_material_path": "material"
+     }
+    },
+    "prim_path": "/Visuals/Command/velocity_current"
+   },
+   "debug_vis": true,
+   "gate_kernel_std": 0.5,
+   "goal_vel_visualizer_cfg": {
+    "__type__": "isaaclab.markers.visualization_markers_cfg.VisualizationMarkersCfg",
+    "markers": {
+     "arrow": {
+      "__type__": "isaaclab.sim.spawners.from_files.from_files_cfg.UsdFileCfg",
+      "activate_contact_sensors": false,
+      "articulation_props": null,
+      "collision_props": null,
+      "copy_from_source": true,
+      "deformable_props": null,
+      "fixed_tendons_props": null,
+      "func": "isaaclab.sim.spawners.from_files.from_files:spawn_from_usd",
+      "joint_drive_props": null,
+      "mass_props": null,
+      "rigid_props": null,
+      "scale": [
+       0.5,
+       0.5,
+       0.5
+      ],
+      "semantic_tags": null,
+      "spatial_tendons_props": null,
+      "spawn_path": null,
+      "usd_path": "https://omniverse-content-staging.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Props/UIElements/arrow_x.usd",
+      "variants": null,
+      "visible": true,
+      "visual_material": {
+       "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+       "diffuse_color": [
+        0.0,
+        1.0,
+        0.0
+       ],
+       "emissive_color": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+       "metallic": 0.0,
+       "opacity": 1.0,
+       "roughness": 0.5
+      },
+      "visual_material_path": "material"
+     }
+    },
+    "prim_path": "/Visuals/Command/velocity_goal"
+   },
+   "heading_command": false,
+   "heading_control_stiffness": 1.0,
+   "ranges": {
+    "__type__": "isaaclab.envs.mdp.commands.commands_cfg.UniformVelocityCommandCfg.Ranges",
+    "ang_vel_z": [
+     -1.0,
+     1.0
+    ],
+    "heading": null,
+    "lin_vel_x": [
+     -0.3,
+     0.6
+    ],
+    "lin_vel_y": [
+     -0.3,
+     0.3
+    ]
+   },
+   "rel_heading_envs": 0.0,
+   "rel_standing_envs": 0.1,
+   "resampling_time_range": [
+    5.0,
+    10.0
+   ]
+  }
+ },
+ "curriculum": {
+  "__type__": "phoenix.velocity.env_cfg._build_curriculum_cfg.<locals>.CurriculumCfg",
+  "command_curriculum": {
+   "__type__": "isaaclab.managers.manager_term_cfg.CurriculumTermCfg",
+   "func": "<class phoenix.velocity.isaac_terms.VelocityCommandCurriculum>",
+   "params": {
+    "command_name": "base_velocity",
+    "spec": {
+     "action": {
+      "clip": null,
+      "clip_actions": 100.0,
+      "rate_limit_enabled": false,
+      "scale": 0.25,
+      "use_default_offset": true
+     },
+     "cold_start": {
+      "enabled": true,
+      "families": [
+       [
+        0,
+        0.15,
+        0.4,
+        1.0
+       ],
+       [
+        0,
+        -0.3,
+        -0.15,
+        2.0
+       ],
+       [
+        1,
+        0.15,
+        0.3,
+        1.0
+       ],
+       [
+        1,
+        -0.3,
+        -0.15,
+        1.0
+       ],
+       [
+        2,
+        0.3,
+        0.8,
+        1.0
+       ],
+       [
+        2,
+        -0.8,
+        -0.3,
+        1.0
+       ]
+      ],
+      "fraction": 0.15,
+      "settle_s": [
+       0.5,
+       1.5
+      ]
+     },
+     "commands": {
+      "final_ang_vel_z": [
+       -1.0,
+       1.0
+      ],
+      "final_lin_vel_x": [
+       -0.8,
+       1.0
+      ],
+      "final_lin_vel_y": [
+       -0.5,
+       0.5
+      ],
+      "heading_command": false,
+      "initial_ang_vel_z": [
+       -1.0,
+       1.0
+      ],
+      "initial_lin_vel_x": [
+       -0.3,
+       0.6
+      ],
+      "initial_lin_vel_y": [
+       -0.3,
+       0.3
+      ],
+      "rel_standing_envs": 0.1,
+      "required_envelope": [
+       0.5,
+       0.3,
+       0.8
+      ],
+      "resampling_time_range_s": [
+       5.0,
+       10.0
+      ],
+      "small_lin_cmd": 0.1,
+      "small_yaw_cmd": 0.1
+     },
+     "curriculum": {
+      "enabled": true,
+      "gate": "unitree_lin_kernel",
+      "gate_kernel_std": 0.5,
+      "lin_kernel_threshold": 0.8,
+      "lin_score_threshold": 0.6,
+      "max_termination_rate": 0.1,
+      "min_window_episodes": 64,
+      "num_levels": 8,
+      "window_episodes_per_env": 1.0,
+      "yaw_score_threshold": 0.5
+     },
+     "derived": {
+      "actor_obs_dim": 45,
+      "control_hz": 50.0,
+      "critic_extra_terms": [
+       [
+        "base_lin_vel",
+        3,
+        "m/s body"
+       ],
+       [
+        "base_height",
+        1,
+        "m world z (flat plane)"
+       ],
+       [
+        "feet_contact",
+        4,
+        "0/1 per foot"
+       ],
+       [
+        "feet_contact_force",
+        4,
+        "N per foot (norm)"
+       ]
+      ],
+      "critic_obs_dim": 57,
+      "curriculum_window_episodes": 4096,
+      "default_joint_pos": {
+       "FL_calf_joint": -1.5,
+       "FL_hip_joint": 0.1,
+       "FL_thigh_joint": 0.8,
+       "FR_calf_joint": -1.5,
+       "FR_hip_joint": -0.1,
+       "FR_thigh_joint": 0.8,
+       "RL_calf_joint": -1.5,
+       "RL_hip_joint": 0.1,
+       "RL_thigh_joint": 1.0,
+       "RR_calf_joint": -1.5,
+       "RR_hip_joint": -0.1,
+       "RR_thigh_joint": 1.0
+      },
+      "final_command_ranges": {
+       "ang_vel_z": [
+        -1.0,
+        1.0
+       ],
+       "lin_vel_x": [
+        -0.8,
+        1.0
+       ],
+       "lin_vel_y": [
+        -0.5,
+        0.5
+       ],
+       "rel_standing_envs": 0.1
+      },
+      "initial_command_ranges": {
+       "ang_vel_z": [
+        -1.0,
+        1.0
+       ],
+       "lin_vel_x": [
+        -0.3,
+        0.6
+       ],
+       "lin_vel_y": [
+        -0.3,
+        0.3
+       ],
+       "rel_standing_envs": 0.1
+      },
+      "joint_order": [
+       "FL_hip_joint",
+       "FR_hip_joint",
+       "RL_hip_joint",
+       "RR_hip_joint",
+       "FL_thigh_joint",
+       "FR_thigh_joint",
+       "RL_thigh_joint",
+       "RR_thigh_joint",
+       "FL_calf_joint",
+       "FR_calf_joint",
+       "RL_calf_joint",
+       "RR_calf_joint"
+      ],
+      "max_episode_steps": 1000,
+      "step_dt": 0.02
+     },
+     "domain_randomization": {
+      "actuator_latency_physics_steps": [
+       1,
+       4
+      ],
+      "base_com_enabled": true,
+      "base_com_x": [
+       -0.03,
+       0.03
+      ],
+      "base_com_y": [
+       -0.03,
+       0.03
+      ],
+      "base_com_z": [
+       -0.02,
+       0.02
+      ],
+      "base_mass_add_kg": [
+       -1.0,
+       3.0
+      ],
+      "dynamic_friction": [
+       0.4,
+       1.0
+      ],
+      "joint_armature_add": [
+       0.0,
+       0.01
+      ],
+      "joint_friction_broad_nm": [
+       0.0,
+       1.6
+      ],
+      "joint_friction_calf_nm": [
+       0.0,
+       0.0
+      ],
+      "joint_friction_enabled": false,
+      "joint_friction_hip_thigh_nm": [
+       0.0,
+       0.0
+      ],
+      "joint_friction_jitter": 0.0,
+      "joint_friction_load": [
+       0.0,
+       0.1
+      ],
+      "joint_friction_model": "broad",
+      "joint_friction_scale": [
+       1.0,
+       1.0
+      ],
+      "joint_viscous_calf": [
+       0.0,
+       0.1
+      ],
+      "joint_viscous_hip": [
+       0.0,
+       0.1
+      ],
+      "joint_viscous_thigh": [
+       0.0,
+       0.1
+      ],
+      "material_buckets": 64,
+      "motor_damping_scale": [
+       0.85,
+       1.15
+      ],
+      "motor_stiffness_scale": [
+       0.85,
+       1.15
+      ],
+      "push_enabled": true,
+      "push_interval_s": [
+       6.0,
+       12.0
+      ],
+      "push_velocity_xy": [
+       -0.5,
+       0.5
+      ],
+      "reset_ang_vel": [
+       -0.2,
+       0.2
+      ],
+      "reset_joint_pos_offset": [
+       -0.1,
+       0.1
+      ],
+      "reset_lin_vel": [
+       -0.2,
+       0.2
+      ],
+      "reset_xy_m": [
+       -0.5,
+       0.5
+      ],
+      "reset_yaw_rad": [
+       -3.141592653589793,
+       3.141592653589793
+      ],
+      "restitution": [
+       0.0,
+       0.1
+      ],
+      "static_friction": [
+       0.4,
+       1.2
+      ]
+     },
+     "health": {
+      "action_p99_abort": 3.5,
+      "action_p99_hard": false,
+      "action_p99_warn": 3.2,
+      "curriculum_stall_warn_iteration": 1500,
+      "enabled": true,
+      "episode_length_abort": 800.0,
+      "episode_length_warn": 900.0,
+      "kl_abort_factor": 5.0,
+      "kl_hard": false,
+      "kl_sustain_iterations": 10,
+      "lr_abort": 0.0001,
+      "lr_hard": false,
+      "lr_sustain_iterations": 10,
+      "std_abort": 0.3,
+      "std_warn": 0.28,
+      "sustain_iterations": 50,
+      "warmup_iterations": 250
+     },
+     "obs_noise": {
+      "base_ang_vel": 0.2,
+      "joint_pos_rel": 0.01,
+      "joint_vel": 1.5,
+      "last_action": 0.0,
+      "projected_gravity": 0.05,
+      "velocity_command": 0.0
+     },
+     "obs_schema": "phoenix-velocity-obs/v2",
+     "ppo": {
+      "activation": "elu",
+      "actor_hidden_dims": [
+       512,
+       256,
+       128
+      ],
+      "actor_obs_normalization": false,
+      "clip_param": 0.2,
+      "critic_hidden_dims": [
+       512,
+       256,
+       128
+      ],
+      "critic_obs_normalization": true,
+      "desired_kl": 0.01,
+      "entropy_coef": 0.01,
+      "experiment_name": "phoenix_velocity_flat",
+      "gamma": 0.99,
+      "init_noise_std": 1.0,
+      "lam": 0.95,
+      "learning_rate": 0.001,
+      "max_grad_norm": 1.0,
+      "max_iterations": 2000,
+      "num_learning_epochs": 5,
+      "num_mini_batches": 4,
+      "num_steps_per_env": 24,
+      "save_interval": 100,
+      "schedule": "adaptive",
+      "use_clipped_value_loss": true,
+      "value_loss_coef": 1.0
+     },
+     "rewards": [
+      {
+       "func": "isaac:track_lin_vel_xy_exp",
+       "name": "track_lin_vel_xy_exp",
+       "params": {
+        "std": 0.35
+       },
+       "prevents": "the task itself: not following the planar velocity command",
+       "unit": "exp kernel in [0,1] of body-frame (vx,vy) error",
+       "weight": 1.5
+      },
+      {
+       "func": "isaac:track_ang_vel_z_exp",
+       "name": "track_ang_vel_z_exp",
+       "params": {
+        "std": 0.5
+       },
+       "prevents": "the task itself: not following the yaw-rate command",
+       "unit": "exp kernel in [0,1] of body-frame wz error",
+       "weight": 0.75
+      },
+      {
+       "func": "isaac:lin_vel_z_l2",
+       "name": "lin_vel_z_l2",
+       "params": {},
+       "prevents": "bouncing / hopping gaits that pump the trunk vertically",
+       "unit": "(m/s)^2 body vz",
+       "weight": -2.0
+      },
+      {
+       "func": "isaac:ang_vel_xy_l2",
+       "name": "ang_vel_xy_l2",
+       "params": {},
+       "prevents": "trunk wobble; the IMU and any payload see it",
+       "unit": "(rad/s)^2 body roll+pitch rate",
+       "weight": -0.05
+      },
+      {
+       "func": "isaac:flat_orientation_l2",
+       "name": "flat_orientation_l2",
+       "params": {},
+       "prevents": "walking with a steady lean (static tilt is not caught by ang_vel_xy)",
+       "unit": "projected gravity xy squared (~tilt^2)",
+       "weight": -2.5
+      },
+      {
+       "func": "isaac:joint_torques_l2",
+       "name": "joint_torques_l2",
+       "params": {},
+       "prevents": "high-torque gaits that heat motors and saturate the DC-motor curve",
+       "unit": "(N m)^2 summed over 12 joints",
+       "weight": -0.0002
+      },
+      {
+       "func": "isaac:joint_acc_l2",
+       "name": "joint_acc_l2",
+       "params": {},
+       "prevents": "jerky, vibrating joint motion that the real gearbox will not follow",
+       "unit": "(rad/s^2)^2 summed",
+       "weight": -2.5e-07
+      },
+      {
+       "func": "isaac:action_rate_l2",
+       "name": "action_rate_l2",
+       "params": {},
+       "prevents": "high-frequency action chatter across ALL motors (L2 smoothness)",
+       "unit": "(dimensionless action delta)^2 summed",
+       "weight": -0.01
+      },
+      {
+       "func": "isaac:action_l2",
+       "name": "action_l2",
+       "params": {},
+       "prevents": "unbounded drift of the actor's mean output. 2026-09-25 bug: the Gaussian actor has no output activation on its mean (rsl_rl GaussianDistribution.update: mean = mlp_output, no tanh/clip) and action_rate_l2/slew_sat_hinge_l2 only penalize CHANGE between steps, not magnitude, so a policy can drift its mean action to arbitrarily large values as long as it does so slowly (small per-step delta). Measured: seed 43's action_abs_p99 grew smoothly 4.09 (iter 2000) -> 9.70 (iter 5000) -> 15.49 (iter 8500) while action std stayed roughly flat (0.19 -> 0.20 -> 0.25), and episode length collapsed from 946 to 60 over the same span. Same weight as action_rate_l2 (-0.01): both are action-processing penalties at the same order of magnitude, not tuned against each other.",
+       "unit": "(dimensionless RAW action, post rsl_rl clip)^2 summed",
+       "weight": -0.01
+      },
+      {
+       "func": "phoenix:slew_sat_hinge_l2",
+       "name": "slew_sat_hinge_l2",
+       "params": {
+        "threshold": 0.15
+       },
+       "prevents": "any SINGLE motor approaching the 0.175 rad/step deploy slew clip (action_rate_l2 can stay small while one motor saturates)",
+       "unit": "rad^2: sum over motors of max(0, scale*|a_t - a_{t-1}| - 0.15)^2",
+       "weight": -10.0
+      },
+      {
+       "func": "phoenix:feet_air_time_gated",
+       "name": "feet_air_time",
+       "params": {
+        "threshold": 0.5
+       },
+       "prevents": "shuffling / foot dragging; zero when the command is a stand command",
+       "unit": "s: sum over touchdowns of (air_time - 0.5 s), only when commanded to move",
+       "weight": 0.25
+      },
+      {
+       "func": "isaac:feet_slide",
+       "name": "feet_slide",
+       "params": {},
+       "prevents": "stance feet skating on the ground (slip that the real floor punishes)",
+       "unit": "m/s: sum of planar foot speed while that foot is in contact",
+       "weight": -0.1
+      },
+      {
+       "func": "isaac:undesired_contacts",
+       "name": "undesired_contacts",
+       "params": {},
+       "prevents": "knee / thigh / hip touching the ground (kneeling, crawling gaits)",
+       "unit": "count of hip/thigh bodies with contact force > 1 N",
+       "weight": -1.0
+      },
+      {
+       "func": "isaac:joint_pos_limits",
+       "name": "joint_pos_limits",
+       "params": {},
+       "prevents": "gaits that ride the mechanical joint stops",
+       "unit": "rad beyond the soft joint limits (0.9 x hard range), summed",
+       "weight": -10.0
+      },
+      {
+       "func": "phoenix:stand_still_joint_deviation_l1",
+       "name": "stand_still",
+       "params": {},
+       "prevents": "fidgeting / marching in place or a crouched pose when told to stand",
+       "unit": "rad: sum |q - q_default| when |v_cmd| < 0.1 m/s and |wz_cmd| < 0.1 rad/s",
+       "weight": -0.5
+      }
+     ],
+     "schema": "phoenix-velocity-spec/v1",
+     "seed": 42,
+     "sim": {
+      "decimation": 4,
+      "env_spacing": 2.5,
+      "episode_length_s": 20.0,
+      "num_envs": 4096,
+      "physics_dt": 0.005
+     },
+     "task_id": "Phoenix-Velocity-Flat-Go2-v0",
+     "terminations": {
+      "max_joint_vel": 100.0,
+      "max_root_lin_vel": 50.0,
+      "tilt_limit_rad": 1.0,
+      "trunk_contact_threshold_n": 1.0
+     }
+    }
+   }
+  },
+  "telemetry": {
+   "__type__": "isaaclab.managers.manager_term_cfg.CurriculumTermCfg",
+   "func": "<class phoenix.velocity.isaac_terms.VelocityTelemetry>",
+   "params": {
+    "action_name": "joint_pos",
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "slew_clip_rad": 0.175
+   }
+  }
+ },
+ "decimation": 4,
+ "episode_length_s": 20.0,
+ "events": {
+  "__type__": "phoenix.velocity.env_cfg._build_events_cfg.<locals>.EventsCfg",
+  "add_base_mass": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<class isaaclab.envs.mdp.events.randomize_rigid_body_mass>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": "base",
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "mass_distribution_params": [
+     -1.0,
+     3.0
+    ],
+    "operation": "add"
+   }
+  },
+  "assert_contract": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn phoenix.velocity.isaac_terms.assert_joint_contract>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "action_name": "joint_pos",
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "critic_group": "critic"
+   }
+  },
+  "base_com": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn isaaclab.envs.mdp.events.randomize_rigid_body_com>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": "base",
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "com_range": {
+     "x": [
+      -0.03,
+      0.03
+     ],
+     "y": [
+      -0.03,
+      0.03
+     ],
+     "z": [
+      -0.02,
+      0.02
+     ]
+    }
+   }
+  },
+  "cold_start": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn phoenix.velocity.isaac_terms.cold_start_reset>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "reset",
+   "params": {
+    "asset_name": "robot",
+    "fraction": 0.15
+   }
+  },
+  "joint_armature": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<class isaaclab.envs.mdp.events.randomize_joint_parameters>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "armature_distribution_params": [
+     0.0,
+     0.01
+    ],
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "operation": "add"
+   }
+  },
+  "joint_friction": null,
+  "joint_friction_load": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn phoenix.velocity.isaac_terms.update_load_dependent_friction>",
+   "interval_range_s": [
+    0.0,
+    0.0
+   ],
+   "is_global_time": true,
+   "min_step_count_between_reset": 0,
+   "mode": "interval",
+   "params": {
+    "asset_name": "robot"
+   }
+  },
+  "joint_friction_model": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn phoenix.velocity.isaac_terms.randomize_joint_friction_model>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "asset_name": "robot",
+    "distribution": {
+     "broad_coulomb": [
+      0.0,
+      1.6
+     ],
+     "jitter": 0.0,
+     "kind": "broad",
+     "load": [
+      0.0,
+      0.1
+     ],
+     "scale": [
+      1.0,
+      1.0
+     ],
+     "viscous_calf": [
+      0.0,
+      0.1
+     ],
+     "viscous_hip": [
+      0.0,
+      0.1
+     ],
+     "viscous_thigh": [
+      0.0,
+      0.1
+     ]
+    }
+   }
+  },
+  "motor_strength": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn phoenix.sim_env.go2_env_cfg.scale_explicit_actuator_gains>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "reset",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "damping_distribution_params": [
+     0.85,
+     1.15
+    ],
+    "stiffness_distribution_params": [
+     0.85,
+     1.15
+    ]
+   }
+  },
+  "physics_material": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<class isaaclab.envs.mdp.events.randomize_rigid_body_material>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "startup",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": ".*",
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "dynamic_friction_range": [
+     0.4,
+     1.0
+    ],
+    "num_buckets": 64,
+    "restitution_range": [
+     0.0,
+     0.1
+    ],
+    "static_friction_range": [
+     0.4,
+     1.2
+    ]
+   }
+  },
+  "push_robot": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn isaaclab.envs.mdp.events.push_by_setting_velocity>",
+   "interval_range_s": [
+    6.0,
+    12.0
+   ],
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "interval",
+   "params": {
+    "velocity_range": {
+     "x": [
+      -0.5,
+      0.5
+     ],
+     "y": [
+      -0.5,
+      0.5
+     ]
+    }
+   }
+  },
+  "reset_base": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn isaaclab.envs.mdp.events.reset_root_state_uniform>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "reset",
+   "params": {
+    "pose_range": {
+     "x": [
+      -0.5,
+      0.5
+     ],
+     "y": [
+      -0.5,
+      0.5
+     ],
+     "yaw": [
+      -3.141592653589793,
+      3.141592653589793
+     ]
+    },
+    "velocity_range": {
+     "pitch": [
+      -0.2,
+      0.2
+     ],
+     "roll": [
+      -0.2,
+      0.2
+     ],
+     "x": [
+      -0.2,
+      0.2
+     ],
+     "y": [
+      -0.2,
+      0.2
+     ],
+     "yaw": [
+      -0.2,
+      0.2
+     ],
+     "z": [
+      -0.2,
+      0.2
+     ]
+    }
+   }
+  },
+  "reset_robot_joints": {
+   "__type__": "isaaclab.managers.manager_term_cfg.EventTermCfg",
+   "func": "<fn isaaclab.envs.mdp.events.reset_joints_by_offset>",
+   "interval_range_s": null,
+   "is_global_time": false,
+   "min_step_count_between_reset": 0,
+   "mode": "reset",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "position_range": [
+     -0.1,
+     0.1
+    ],
+    "velocity_range": [
+     0.0,
+     0.0
+    ]
+   }
+  }
+ },
+ "export_io_descriptors": false,
+ "is_finite_horizon": false,
+ "isaac_teleop": null,
+ "log_dir": null,
+ "num_rerenders_on_reset": 0,
+ "observations": {
+  "__type__": "phoenix.velocity.env_cfg._build_observations_cfg.<locals>.ObservationsCfg",
+  "critic": {
+   "__type__": "phoenix.velocity.env_cfg._build_observations_cfg.<locals>.CriticCfg",
+   "base_ang_vel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.base_ang_vel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "base_height": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn phoenix.velocity.mdp.base_height>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {
+     "asset_cfg": {
+      "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+      "body_ids": "slice(None, None, None)",
+      "body_names": null,
+      "fixed_tendon_ids": "slice(None, None, None)",
+      "fixed_tendon_names": null,
+      "joint_ids": "slice(None, None, None)",
+      "joint_names": null,
+      "name": "robot",
+      "object_collection_ids": "slice(None, None, None)",
+      "object_collection_names": null,
+      "preserve_order": false
+     }
+    },
+    "scale": null
+   },
+   "base_lin_vel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.base_lin_vel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "concatenate_dim": -1,
+   "concatenate_terms": true,
+   "enable_corruption": false,
+   "feet_contact": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn phoenix.velocity.mdp.feet_contact>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {
+     "sensor_cfg": {
+      "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+      "body_ids": "slice(None, None, None)",
+      "body_names": [
+       ".*_foot"
+      ],
+      "fixed_tendon_ids": "slice(None, None, None)",
+      "fixed_tendon_names": null,
+      "joint_ids": "slice(None, None, None)",
+      "joint_names": null,
+      "name": "contact_forces",
+      "object_collection_ids": "slice(None, None, None)",
+      "object_collection_names": null,
+      "preserve_order": false
+     },
+     "threshold": 1.0
+    },
+    "scale": null
+   },
+   "feet_contact_force": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn phoenix.velocity.mdp.feet_contact_force>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {
+     "sensor_cfg": {
+      "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+      "body_ids": "slice(None, None, None)",
+      "body_names": [
+       ".*_foot"
+      ],
+      "fixed_tendon_ids": "slice(None, None, None)",
+      "fixed_tendon_names": null,
+      "joint_ids": "slice(None, None, None)",
+      "joint_names": null,
+      "name": "contact_forces",
+      "object_collection_ids": "slice(None, None, None)",
+      "object_collection_names": null,
+      "preserve_order": false
+     }
+    },
+    "scale": null
+   },
+   "flatten_history_dim": true,
+   "history_length": null,
+   "joint_pos_rel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.joint_pos_rel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "joint_vel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.joint_vel_rel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "last_action": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.last_action>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "projected_gravity": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.projected_gravity>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "velocity_command": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.generated_commands>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {
+     "command_name": "base_velocity"
+    },
+    "scale": null
+   }
+  },
+  "policy": {
+   "__type__": "phoenix.velocity.env_cfg._build_observations_cfg.<locals>.PolicyCfg",
+   "base_ang_vel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.base_ang_vel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": {
+     "__type__": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+     "func": "isaaclab.utils.noise.noise_model:uniform_noise",
+     "n_max": 0.2,
+     "n_min": -0.2,
+     "operation": "add"
+    },
+    "params": {},
+    "scale": 0.2
+   },
+   "concatenate_dim": -1,
+   "concatenate_terms": true,
+   "enable_corruption": true,
+   "flatten_history_dim": true,
+   "history_length": null,
+   "joint_pos_rel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.joint_pos_rel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": {
+     "__type__": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+     "func": "isaaclab.utils.noise.noise_model:uniform_noise",
+     "n_max": 0.01,
+     "n_min": -0.01,
+     "operation": "add"
+    },
+    "params": {},
+    "scale": null
+   },
+   "joint_vel": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.joint_vel_rel>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": {
+     "__type__": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+     "func": "isaaclab.utils.noise.noise_model:uniform_noise",
+     "n_max": 1.5,
+     "n_min": -1.5,
+     "operation": "add"
+    },
+    "params": {},
+    "scale": 0.05
+   },
+   "last_action": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.last_action>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {},
+    "scale": null
+   },
+   "projected_gravity": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.projected_gravity>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": {
+     "__type__": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+     "func": "isaaclab.utils.noise.noise_model:uniform_noise",
+     "n_max": 0.05,
+     "n_min": -0.05,
+     "operation": "add"
+    },
+    "params": {},
+    "scale": null
+   },
+   "velocity_command": {
+    "__type__": "isaaclab.managers.manager_term_cfg.ObservationTermCfg",
+    "clip": null,
+    "flatten_history_dim": true,
+    "func": "<fn isaaclab.envs.mdp.observations.generated_commands>",
+    "history_length": 0,
+    "modifiers": null,
+    "noise": null,
+    "params": {
+     "command_name": "base_velocity"
+    },
+    "scale": null
+   }
+  }
+ },
+ "recorders": {
+  "__type__": "isaaclab.managers.recorder_manager.RecorderManagerBaseCfg",
+  "dataset_export_dir_path": "/tmp/isaaclab/logs",
+  "dataset_export_mode": 1,
+  "dataset_file_handler_class_type": "<class isaaclab.utils.datasets.hdf5_dataset_file_handler.HDF5DatasetFileHandler>",
+  "dataset_filename": "dataset",
+  "export_in_close": false,
+  "export_in_record_pre_reset": true
+ },
+ "rerender_on_reset": false,
+ "rewards": {
+  "__type__": "phoenix.velocity.env_cfg.RewardsCfg",
+  "action_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.action_l2>",
+   "params": {},
+   "weight": -0.01
+  },
+  "action_rate_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.action_rate_l2>",
+   "params": {},
+   "weight": -0.01
+  },
+  "ang_vel_xy_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.ang_vel_xy_l2>",
+   "params": {},
+   "weight": -0.05
+  },
+  "feet_air_time": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn phoenix.velocity.mdp.feet_air_time_gated>",
+   "params": {
+    "command_name": "base_velocity",
+    "lin_threshold": 0.1,
+    "sensor_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": [
+      ".*_foot"
+     ],
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "contact_forces",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "threshold": 0.5,
+    "yaw_threshold": 0.1
+   },
+   "weight": 0.25
+  },
+  "feet_slide": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab_tasks.manager_based.locomotion.velocity.mdp.rewards.feet_slide>",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": [
+      ".*_foot"
+     ],
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "sensor_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": [
+      ".*_foot"
+     ],
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "contact_forces",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    }
+   },
+   "weight": -0.1
+  },
+  "flat_orientation_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.flat_orientation_l2>",
+   "params": {},
+   "weight": -2.5
+  },
+  "joint_acc_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.joint_acc_l2>",
+   "params": {},
+   "weight": -2.5e-07
+  },
+  "joint_pos_limits": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.joint_pos_limits>",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    }
+   },
+   "weight": -10.0
+  },
+  "joint_torques_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.joint_torques_l2>",
+   "params": {},
+   "weight": -0.0002
+  },
+  "lin_vel_z_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.lin_vel_z_l2>",
+   "params": {},
+   "weight": -2.0
+  },
+  "slew_sat_hinge_l2": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn phoenix.velocity.mdp.slew_sat_hinge_l2>",
+   "params": {
+    "action_name": "joint_pos",
+    "threshold": 0.15
+   },
+   "weight": -10.0
+  },
+  "stand_still": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn phoenix.velocity.mdp.stand_still_joint_deviation_l1>",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "command_name": "base_velocity",
+    "lin_threshold": 0.1,
+    "yaw_threshold": 0.1
+   },
+   "weight": -0.5
+  },
+  "track_ang_vel_z_exp": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.track_ang_vel_z_exp>",
+   "params": {
+    "command_name": "base_velocity",
+    "std": 0.5
+   },
+   "weight": 0.75
+  },
+  "track_lin_vel_xy_exp": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.track_lin_vel_xy_exp>",
+   "params": {
+    "command_name": "base_velocity",
+    "std": 0.35
+   },
+   "weight": 1.5
+  },
+  "undesired_contacts": {
+   "__type__": "isaaclab.managers.manager_term_cfg.RewardTermCfg",
+   "func": "<fn isaaclab.envs.mdp.rewards.undesired_contacts>",
+   "params": {
+    "sensor_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": [
+      ".*_hip",
+      ".*_thigh"
+     ],
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "contact_forces",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "threshold": 1.0
+   },
+   "weight": -1.0
+  }
+ },
+ "scene": {
+  "__type__": "isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg.MySceneCfg",
+  "clone_in_fabric": false,
+  "contact_forces": {
+   "__type__": "isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg.VelocityEnvContactSensorCfg",
+   "default": {
+    "__type__": "isaaclab_physx.sensors.contact_sensor.contact_sensor_cfg.ContactSensorCfg",
+    "class_type": "isaaclab_physx.sensors.contact_sensor.contact_sensor:ContactSensor",
+    "debug_vis": false,
+    "filter_prim_paths_expr": [],
+    "force_threshold": null,
+    "history_length": 3,
+    "max_contact_data_count_per_prim": null,
+    "prim_path": "{ENV_REGEX_NS}/Robot/.*",
+    "track_air_time": true,
+    "track_contact_points": false,
+    "track_friction_forces": false,
+    "track_pose": false,
+    "update_period": 0.0,
+    "visualizer_cfg": {
+     "__type__": "isaaclab.markers.visualization_markers_cfg.VisualizationMarkersCfg",
+     "markers": {
+      "contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": true,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      },
+      "no_contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": false,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      }
+     },
+     "prim_path": "/Visuals/ContactSensor"
+    }
+   },
+   "newton": {
+    "__type__": "isaaclab_newton.sensors.contact_sensor.contact_sensor_cfg.ContactSensorCfg",
+    "class_type": "isaaclab_newton.sensors.contact_sensor.contact_sensor:ContactSensor",
+    "debug_vis": false,
+    "filter_prim_paths_expr": [],
+    "filter_shape_prim_expr": [],
+    "force_threshold": null,
+    "history_length": 3,
+    "max_contact_data_count_per_prim": null,
+    "prim_path": "{ENV_REGEX_NS}/Robot/.*",
+    "sensor_shape_prim_expr": [],
+    "track_air_time": true,
+    "track_contact_points": false,
+    "track_friction_forces": false,
+    "track_pose": false,
+    "update_period": 0.0,
+    "visualizer_cfg": {
+     "__type__": "isaaclab.markers.visualization_markers_cfg.VisualizationMarkersCfg",
+     "markers": {
+      "contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": true,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      },
+      "no_contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": false,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      }
+     },
+     "prim_path": "/Visuals/ContactSensor"
+    }
+   },
+   "physx": {
+    "__type__": "isaaclab_physx.sensors.contact_sensor.contact_sensor_cfg.ContactSensorCfg",
+    "class_type": "isaaclab_physx.sensors.contact_sensor.contact_sensor:ContactSensor",
+    "debug_vis": false,
+    "filter_prim_paths_expr": [],
+    "force_threshold": null,
+    "history_length": 3,
+    "max_contact_data_count_per_prim": null,
+    "prim_path": "{ENV_REGEX_NS}/Robot/.*",
+    "track_air_time": true,
+    "track_contact_points": false,
+    "track_friction_forces": false,
+    "track_pose": false,
+    "update_period": 0.0,
+    "visualizer_cfg": {
+     "__type__": "isaaclab.markers.visualization_markers_cfg.VisualizationMarkersCfg",
+     "markers": {
+      "contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": true,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      },
+      "no_contact": {
+       "__type__": "isaaclab.sim.spawners.shapes.shapes_cfg.SphereCfg",
+       "activate_contact_sensors": false,
+       "collision_props": null,
+       "copy_from_source": true,
+       "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+       "mass_props": null,
+       "physics_material": null,
+       "physics_material_path": "material",
+       "radius": 0.02,
+       "rigid_props": null,
+       "semantic_tags": null,
+       "spawn_path": null,
+       "visible": false,
+       "visual_material": {
+        "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.PreviewSurfaceCfg",
+        "diffuse_color": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "emissive_color": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+       },
+       "visual_material_path": "material"
+      }
+     },
+     "prim_path": "/Visuals/ContactSensor"
+    }
+   }
+  },
+  "env_spacing": 2.5,
+  "filter_collisions": true,
+  "height_scanner": null,
+  "lazy_sensor_update": true,
+  "num_envs": 4096,
+  "replicate_physics": true,
+  "robot": {
+   "__type__": "isaaclab.assets.articulation.articulation_cfg.ArticulationCfg",
+   "actuator_value_resolution_debug_print": false,
+   "actuators": {
+    "calf": {
+     "__type__": "phoenix.sim_env.delayed_dc_motor.DelayedDCMotorCfg",
+     "armature": null,
+     "class_type": "<class phoenix.sim_env.delayed_dc_motor.DelayedDCMotor>",
+     "damping": 0.5,
+     "dynamic_friction": null,
+     "effort_limit": 45.43,
+     "effort_limit_sim": null,
+     "friction": 0.0,
+     "joint_names_expr": [
+      ".*_calf_joint"
+     ],
+     "max_delay": 4,
+     "min_delay": 1,
+     "saturation_effort": 45.43,
+     "stiffness": 25.0,
+     "velocity_limit": 15.7,
+     "velocity_limit_sim": null,
+     "viscous_friction": null
+    },
+    "hip_thigh": {
+     "__type__": "phoenix.sim_env.delayed_dc_motor.DelayedDCMotorCfg",
+     "armature": null,
+     "class_type": "<class phoenix.sim_env.delayed_dc_motor.DelayedDCMotor>",
+     "damping": 0.5,
+     "dynamic_friction": null,
+     "effort_limit": 23.5,
+     "effort_limit_sim": null,
+     "friction": 0.0,
+     "joint_names_expr": [
+      ".*_hip_joint",
+      ".*_thigh_joint"
+     ],
+     "max_delay": 4,
+     "min_delay": 1,
+     "saturation_effort": 23.5,
+     "stiffness": 25.0,
+     "velocity_limit": 30.0,
+     "velocity_limit_sim": null,
+     "viscous_friction": null
+    }
+   },
+   "articulation_root_prim_path": null,
+   "class_type": "isaaclab.assets.articulation.articulation:Articulation",
+   "collision_group": 0,
+   "debug_vis": false,
+   "init_state": {
+    "__type__": "isaaclab.assets.articulation.articulation_cfg.ArticulationCfg.InitialStateCfg",
+    "ang_vel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint_pos": {
+     ".*L_hip_joint": 0.1,
+     ".*R_hip_joint": -0.1,
+     ".*_calf_joint": -1.5,
+     "F[L,R]_thigh_joint": 0.8,
+     "R[L,R]_thigh_joint": 1.0
+    },
+    "joint_vel": {
+     ".*": 0.0
+    },
+    "lin_vel": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "pos": [
+     0.0,
+     0.0,
+     0.4
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "prim_path": "{ENV_REGEX_NS}/Robot",
+   "soft_joint_pos_limit_factor": 0.9,
+   "spawn": {
+    "__type__": "isaaclab.sim.spawners.from_files.from_files_cfg.UsdFileCfg",
+    "activate_contact_sensors": true,
+    "articulation_props": {
+     "__type__": "isaaclab.sim.schemas.schemas_cfg.ArticulationRootPropertiesCfg",
+     "articulation_enabled": null,
+     "enabled_self_collisions": false,
+     "fix_root_link": null,
+     "sleep_threshold": null,
+     "solver_position_iteration_count": 4,
+     "solver_velocity_iteration_count": 0,
+     "stabilization_threshold": null
+    },
+    "collision_props": null,
+    "copy_from_source": true,
+    "deformable_props": null,
+    "fixed_tendons_props": null,
+    "func": "isaaclab.sim.spawners.from_files.from_files:spawn_from_usd",
+    "joint_drive_props": null,
+    "mass_props": null,
+    "rigid_props": {
+     "__type__": "isaaclab.sim.schemas.schemas_cfg.RigidBodyPropertiesCfg",
+     "angular_damping": 0.0,
+     "disable_gravity": false,
+     "enable_gyroscopic_forces": null,
+     "kinematic_enabled": null,
+     "linear_damping": 0.0,
+     "max_angular_velocity": 1000.0,
+     "max_contact_impulse": null,
+     "max_depenetration_velocity": 1.0,
+     "max_linear_velocity": 1000.0,
+     "retain_accelerations": false,
+     "rigid_body_enabled": null,
+     "sleep_threshold": null,
+     "solver_position_iteration_count": null,
+     "solver_velocity_iteration_count": null,
+     "stabilization_threshold": null
+    },
+    "scale": null,
+    "semantic_tags": null,
+    "spatial_tendons_props": null,
+    "spawn_path": null,
+    "usd_path": "https://omniverse-content-staging.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/IsaacLab/Robots/Unitree/Go2/go2.usd",
+    "variants": null,
+    "visible": true,
+    "visual_material": null,
+    "visual_material_path": "material"
+   }
+  },
+  "sky_light": {
+   "__type__": "isaaclab.assets.asset_base_cfg.AssetBaseCfg",
+   "class_type": null,
+   "collision_group": 0,
+   "debug_vis": false,
+   "init_state": {
+    "__type__": "isaaclab.assets.asset_base_cfg.AssetBaseCfg.InitialStateCfg",
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "prim_path": "/World/skyLight",
+   "spawn": {
+    "__type__": "isaaclab.sim.spawners.lights.lights_cfg.DomeLightCfg",
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "color_temperature": 6500.0,
+    "copy_from_source": true,
+    "enable_color_temperature": false,
+    "exposure": 0.0,
+    "func": "isaaclab.sim.spawners.lights.lights:spawn_light",
+    "intensity": 750.0,
+    "normalize": false,
+    "prim_type": "DomeLight",
+    "semantic_tags": null,
+    "spawn_path": null,
+    "texture_file": "https://omniverse-content-staging.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Materials/Textures/Skies/PolyHaven/kloofendal_43d_clear_puresky_4k.hdr",
+    "texture_format": "automatic",
+    "visible": true,
+    "visible_in_primary_ray": true
+   }
+  },
+  "terrain": {
+   "__type__": "isaaclab.terrains.terrain_importer_cfg.TerrainImporterCfg",
+   "class_type": "isaaclab.terrains.terrain_importer:TerrainImporter",
+   "collision_group": -1,
+   "debug_vis": false,
+   "env_spacing": null,
+   "max_init_terrain_level": 5,
+   "num_envs": 1,
+   "physics_material": {
+    "__type__": "isaaclab.sim.spawners.materials.physics_materials_cfg.RigidBodyMaterialCfg",
+    "compliant_contact_damping": 0.0,
+    "compliant_contact_stiffness": 0.0,
+    "dynamic_friction": 1.0,
+    "friction_combine_mode": "multiply",
+    "func": "isaaclab.sim.spawners.materials.physics_materials:spawn_rigid_body_material",
+    "restitution": 0.0,
+    "restitution_combine_mode": "multiply",
+    "static_friction": 1.0
+   },
+   "prim_path": "/World/ground",
+   "terrain_generator": null,
+   "terrain_type": "plane",
+   "usd_path": null,
+   "use_terrain_origins": true,
+   "visual_material": {
+    "__type__": "isaaclab.sim.spawners.materials.visual_materials_cfg.MdlFileCfg",
+    "albedo_brightness": null,
+    "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_from_mdl_file",
+    "mdl_path": "https://omniverse-content-staging.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/IsaacLab/Materials/TilesMarbleSpiderWhiteBrickBondHoned/TilesMarbleSpiderWhiteBrickBondHoned.mdl",
+    "project_uvw": true,
+    "texture_scale": [
+     0.25,
+     0.25
+    ]
+   }
+  }
+ },
+ "seed": 42,
+ "sim": {
+  "__type__": "isaaclab.sim.simulation_cfg.SimulationCfg",
+  "create_stage_in_memory": false,
+  "device": "cuda:0",
+  "dt": 0.005,
+  "enable_scene_query_support": false,
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "log_dir": null,
+  "logging_level": "WARNING",
+  "physics": {
+   "__type__": "isaaclab_tasks.manager_based.locomotion.velocity.config.go2.flat_env_cfg.PhysicsCfg",
+   "default": {
+    "__type__": "isaaclab_physx.physics.physx_manager_cfg.PhysxCfg",
+    "bounce_threshold_velocity": 0.5,
+    "class_type": "isaaclab_physx.physics.physx_manager:PhysxManager",
+    "enable_ccd": false,
+    "enable_enhanced_determinism": false,
+    "enable_external_forces_every_iteration": false,
+    "enable_scene_query_support": false,
+    "enable_stabilization": false,
+    "friction_correlation_distance": 0.025,
+    "friction_offset_threshold": 0.04,
+    "gpu_collision_stack_size": 67108864,
+    "gpu_found_lost_aggregate_pairs_capacity": 33554432,
+    "gpu_found_lost_pairs_capacity": 2097152,
+    "gpu_heap_capacity": 67108864,
+    "gpu_max_num_partitions": 8,
+    "gpu_max_particle_contacts": 1048576,
+    "gpu_max_rigid_contact_count": 8388608,
+    "gpu_max_rigid_patch_count": 327680,
+    "gpu_max_soft_body_contacts": 1048576,
+    "gpu_temp_buffer_capacity": 16777216,
+    "gpu_total_aggregate_pairs_capacity": 2097152,
+    "max_position_iteration_count": 255,
+    "max_velocity_iteration_count": 255,
+    "min_position_iteration_count": 1,
+    "min_velocity_iteration_count": 0,
+    "solve_articulation_contact_last": false,
+    "solver_type": 1
+   },
+   "newton": {
+    "__type__": "isaaclab_newton.physics.newton_manager_cfg.NewtonCfg",
+    "class_type": "isaaclab_newton.physics.newton_manager:NewtonManager",
+    "debug_mode": false,
+    "num_substeps": 1,
+    "solver_cfg": {
+     "__type__": "isaaclab_newton.physics.newton_manager_cfg.MJWarpSolverCfg",
+     "actuator_gears": null,
+     "ccd_iterations": 35,
+     "cone": "pyramidal",
+     "default_actuator_gear": null,
+     "disable_contacts": false,
+     "impratio": 1,
+     "integrator": "implicitfast",
+     "iterations": 100,
+     "ls_iterations": 50,
+     "ls_parallel": false,
+     "nconmax": 35,
+     "njmax": 65,
+     "save_to_mjcf": null,
+     "solver": "newton",
+     "solver_type": "mujoco_warp",
+     "update_data_interval": 1,
+     "use_mujoco_contacts": true,
+     "use_mujoco_cpu": false
+    },
+    "use_cuda_graph": true
+   },
+   "physx": {
+    "__type__": "isaaclab_physx.physics.physx_manager_cfg.PhysxCfg",
+    "bounce_threshold_velocity": 0.5,
+    "class_type": "isaaclab_physx.physics.physx_manager:PhysxManager",
+    "enable_ccd": false,
+    "enable_enhanced_determinism": false,
+    "enable_external_forces_every_iteration": false,
+    "enable_scene_query_support": false,
+    "enable_stabilization": false,
+    "friction_correlation_distance": 0.025,
+    "friction_offset_threshold": 0.04,
+    "gpu_collision_stack_size": 67108864,
+    "gpu_found_lost_aggregate_pairs_capacity": 33554432,
+    "gpu_found_lost_pairs_capacity": 2097152,
+    "gpu_heap_capacity": 67108864,
+    "gpu_max_num_partitions": 8,
+    "gpu_max_particle_contacts": 1048576,
+    "gpu_max_rigid_contact_count": 8388608,
+    "gpu_max_rigid_patch_count": 327680,
+    "gpu_max_soft_body_contacts": 1048576,
+    "gpu_temp_buffer_capacity": 16777216,
+    "gpu_total_aggregate_pairs_capacity": 2097152,
+    "max_position_iteration_count": 255,
+    "max_velocity_iteration_count": 255,
+    "min_position_iteration_count": 1,
+    "min_velocity_iteration_count": 0,
+    "solve_articulation_contact_last": false,
+    "solver_type": 1
+   }
+  },
+  "physics_material": {
+   "__type__": "isaaclab.sim.spawners.materials.physics_materials_cfg.RigidBodyMaterialCfg",
+   "compliant_contact_damping": 0.0,
+   "compliant_contact_stiffness": 0.0,
+   "dynamic_friction": 1.0,
+   "friction_combine_mode": "multiply",
+   "func": "isaaclab.sim.spawners.materials.physics_materials:spawn_rigid_body_material",
+   "restitution": 0.0,
+   "restitution_combine_mode": "multiply",
+   "static_friction": 1.0
+  },
+  "physics_prim_path": "/physicsScene",
+  "render": {
+   "__type__": "isaaclab.sim.simulation_cfg.RenderCfg",
+   "antialiasing_mode": null,
+   "carb_settings": null,
+   "dlss_mode": null,
+   "dome_light_upper_lower_strategy": null,
+   "enable_ambient_occlusion": null,
+   "enable_direct_lighting": null,
+   "enable_dl_denoiser": null,
+   "enable_dlssg": null,
+   "enable_global_illumination": null,
+   "enable_reflections": null,
+   "enable_shadows": null,
+   "enable_translucency": null,
+   "rendering_mode": null,
+   "samples_per_pixel": null
+  },
+  "render_interval": 4,
+  "save_logs_to_file": true,
+  "use_fabric": true,
+  "visualizer_cfgs": []
+ },
+ "teleop_devices": {
+  "__type__": "isaaclab.devices.device_base.DevicesCfg",
+  "devices": {}
+ },
+ "terminations": {
+  "__type__": "phoenix.velocity.env_cfg._build_terminations_cfg.<locals>.TerminationsCfg",
+  "bad_orientation": {
+   "__type__": "isaaclab.managers.manager_term_cfg.TerminationTermCfg",
+   "func": "<fn phoenix.velocity.mdp.bad_tilt>",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "limit_angle": 1.0
+   },
+   "time_out": false
+  },
+  "numerical_failure": {
+   "__type__": "isaaclab.managers.manager_term_cfg.TerminationTermCfg",
+   "func": "<fn phoenix.velocity.mdp.numerical_failure>",
+   "params": {
+    "asset_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": null,
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "robot",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "max_joint_vel": 100.0,
+    "max_root_lin_vel": 50.0
+   },
+   "time_out": false
+  },
+  "time_out": {
+   "__type__": "isaaclab.managers.manager_term_cfg.TerminationTermCfg",
+   "func": "<fn isaaclab.envs.mdp.terminations.time_out>",
+   "params": {},
+   "time_out": true
+  },
+  "trunk_contact": {
+   "__type__": "isaaclab.managers.manager_term_cfg.TerminationTermCfg",
+   "func": "<fn phoenix.velocity.mdp.trunk_contact>",
+   "params": {
+    "sensor_cfg": {
+     "__type__": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+     "body_ids": "slice(None, None, None)",
+     "body_names": [
+      "base"
+     ],
+     "fixed_tendon_ids": "slice(None, None, None)",
+     "fixed_tendon_names": null,
+     "joint_ids": "slice(None, None, None)",
+     "joint_names": null,
+     "name": "contact_forces",
+     "object_collection_ids": "slice(None, None, None)",
+     "object_collection_names": null,
+     "preserve_order": false
+    },
+    "threshold": 1.0
+   },
+   "time_out": false
+  }
+ },
+ "ui_window_class_type": "isaaclab.envs.ui.manager_based_rl_env_window:ManagerBasedRLEnvWindow",
+ "viewer": {
+  "__type__": "isaaclab.envs.common.ViewerCfg",
+  "asset_name": null,
+  "body_name": null,
+  "cam_prim_path": "/OmniverseKit_Persp",
+  "env_index": 0,
+  "eye": [
+   7.5,
+   7.5,
+   7.5
+  ],
+  "lookat": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "origin_type": "world",
+  "resolution": [
+   1280,
+   720
+  ]
+ },
+ "wait_for_textures": true,
+ "xr": null
+}
