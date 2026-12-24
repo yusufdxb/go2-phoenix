@@ -310,8 +310,16 @@ class LowCmdBridge(Node):
 
     def _on_input(self, msg: UInt8) -> None:
         self._still_running()
-        if self._liveness.usable():
-            self._authority.on_input(int(msg.data), self._liveness.arrival_ns())
+        if not self._liveness.usable():
+            return
+        a = self._authority
+        before = a.lost
+        a.on_input(int(msg.data), self._liveness.arrival_ns())
+        if a.lost and not before:
+            # A release ends control in there. The hold has to hear of it as well: if this message came before
+            # the stop on the other topic, it went back to the posture from before the run.
+            why, a.lost = a.lost, None
+            self._lose(why)
 
     # --- tick ---------------------------------------------------------------
 

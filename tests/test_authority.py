@@ -652,6 +652,32 @@ def test_without_robot_state_the_last_target_stays(monkeypatch, tmp_path) -> Non
 
 
 @pytest.mark.parametrize("mode", ["hold", "lower"])
+@pytest.mark.parametrize("first", ["stop", "release", "release only"])
+def test_the_order_of_the_two_deadman_messages_does_not_matter(
+    monkeypatch, tmp_path, mode, first
+) -> None:
+    """A release comes on two topics, and nothing orders them. If the bridge read /phoenix/deadman_input
+    before the stop on /phoenix/estop, the hold went back to the posture from before the run, and
+    ``lower`` never lowered.
+    """
+    from .ros_fabric import Stack
+
+    s = Stack(monkeypatch, tmp_path, after_loss=mode)
+    s.fabric.run_for(4.0)
+    assert s.states[-1] == "driving"
+    s.deadman_alive, last = False, s.bridge._last_target_unitree.copy()
+    stop = ("/phoenix/estop", s.msg["Bool"](data=True))
+    release = ("/phoenix/deadman_input", s.msg["UInt8"](data=1))
+    order = {"stop": [stop, release], "release": [release, stop], "release only": [release]}
+    for topic, msg in order[first]:
+        s.fabric.publish(topic, msg)
+    s.fabric.run_for(0.1)
+    np.testing.assert_allclose(s.target, last, atol=0.05)
+    s.fabric.run_for(4.0)
+    assert ("folded" if mode == "lower" else "holding") in s.states[-1]
+
+
+@pytest.mark.parametrize("mode", ["hold", "lower"])
 def test_the_response_needs_no_posture_from_before(mode) -> None:
     from phoenix.sim2real.authority import Response
 
