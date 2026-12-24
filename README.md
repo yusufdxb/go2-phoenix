@@ -1,6 +1,8 @@
 # Phoenix
 
-Learned motor skills for the Unitree GO2, trained in simulation, run on the robot, and corrected with what the robot measured.
+Learned motor skills for the Unitree GO2: locomotion research, validated in simulation and corrected with measurements from the robot.
+
+**Not hardware-validated and not ready to deploy.** A few of the policies ran in small trials on one robot, with a development branch. The released code has never driven it.
 
 <img src="docs/figures/playground.png" alt="The Phoenix Playground. A GO2 in MuJoCo stands on three legs with its rear-right leg raised. Beside it: sliders for friction, payload, motor strength and delay, and live plots of speed, height, tilt, foot contacts and joint torque.">
 

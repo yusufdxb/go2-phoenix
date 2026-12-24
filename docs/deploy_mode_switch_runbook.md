@@ -2,15 +2,15 @@
 
 Lab-day checklist for the two-policy runtime (stand-v2 @ cmd=0, v3b @ walking).
 
-## 1. Sync T7 → Jetson
+## 1. Sync external drive → Jetson
 
 On the dev workstation (host):
 - Confirm `checkpoints/phoenix-flat/policy.onnx` is stand-v2 (`md5sum` matches the value in `docs/sessions/retrain_stand_v2_2026-04-19.md`).
 - Confirm `checkpoints/phoenix-flat/v3b/policy.onnx` exists (export done 2026-04-19).
-- `rsync -avL` both dirs to T7 under `go2-phoenix/checkpoints/`.
+- `rsync -avL` both dirs to external drive under `go2-phoenix/checkpoints/`.
 
 On the lab PC:
-- Mount the T7.
+- Mount the external drive.
 - `scp -r` of the two dirs into the Jetson's Phoenix checkout (`~/go2-phoenix/checkpoints/phoenix-flat/` and `~/go2-phoenix/checkpoints/phoenix-flat/v3b/`).
 
 On Jetson:
@@ -64,7 +64,7 @@ Teleop sequence: `(0, 0, 0)` for 3 s → `(0.3, 0, 0)` for 5 s → `(0, 0, 0)` f
 ## 6. On green
 
 - Tag `v0.3.0-gate8-mode-switch`.
-- Push T7 + origin.
+- Push external drive + origin.
 - Update `docs/PHOENIX_NEXT_STEPS.md`: mode-switch replaces the v3b-retrain ask.
 - Write `docs/gate8_mode_switch_<date>.md` with parquet evidence.
 

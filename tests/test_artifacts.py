@@ -75,6 +75,10 @@ def test_every_policy_goes_back_to_a_random_start() -> None:
         last = c["stages"][-1]
         assert last["sha256"] == known[pid].data["checkpoint"]["sha256"]
         assert last["iteration"] == known[pid].data["training"]["iteration"]
+        for before, s in zip([None, *c["stages"]], c["stages"], strict=False):
+            gap = s["sha256"] is None or (before is not None and before["sha256"] is None)
+            assert s["link"] in ("direct", "inferred")
+            assert not gap or s["link"] == "inferred", f"{s['run']}: a missing file shows nothing"
         seen, at = set(), pid
         while at != "random initialization":
             assert at not in seen, f"{pid}: the lineage runs in a circle"

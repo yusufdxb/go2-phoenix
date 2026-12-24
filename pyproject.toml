@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "phoenix"
 version = "1.0.0"
-description = "Learned motor skills for the Unitree GO2: trained in simulation, corrected with measurements from the robot"
+description = "Locomotion research for the Unitree GO2, validated in simulation. Not hardware-validated, not ready to deploy"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

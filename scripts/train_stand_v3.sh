@@ -31,7 +31,7 @@ RESUME="checkpoints/phoenix-stand-v2/2026-04-19_11-20-36/model_499.pt"
 
 if [[ ! -f "$REPO_ROOT/$RESUME" ]]; then
     echo "[train_stand_v3] error: resume checkpoint missing at $RESUME" >&2
-    echo "                  stand-v2 artifacts must be synced from T7 before training." >&2
+    echo "                  stand-v2 artifacts must be copied over before training." >&2
     exit 1
 fi
 

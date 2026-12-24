@@ -23,8 +23,9 @@ installs them accepts their licenses.
 The seven released policies are under the [MIT license](LICENSE), like the code. They are release assets, not files of this
 repository.
 
-- **Trained here.** Every one goes back to a single randomly initialized network ([lineage](policies/lineage.json)). No
-  pretrained weights, motion data or policies of others were used.
+- **Trained here.** By the training records and the archived checkpoints, every one goes back to a single randomly initialized
+  network, and no pretrained weights, motion data or policies of others were used. One intermediate checkpoint of the MARK policies,
+  `mark_s42_r6`, is missing, so that step is inferred ([what was checked and what is inferred](policies/lineage.json)).
 - **Contents.** The ONNX files hold the layers of the network. The PyTorch checkpoints also hold the critic and the state of
   the optimizer. There is no mesh, robot model, simulator file or code in them.
 - **Trained with** NVIDIA Isaac Sim (NVIDIA's own license) and Isaac Lab ([BSD-3-Clause](licenses/IsaacLab-BSD-3-Clause.txt)) on

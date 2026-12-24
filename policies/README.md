@@ -1,5 +1,7 @@
 # Policies
 
+For research in simulation. Not hardware-validated, not ready to deploy.
+
 The weights are assets of the [v1.0.0 release](https://github.com/yusufdxb/go2-phoenix/releases/tag/v1.0.0), under the
 [MIT license](../LICENSE). `phoenix fetch` downloads them and checks every hash. Here are their training configurations and limits.
 
@@ -28,7 +30,8 @@ the full training configuration (`training_spec.json`, or `spec.json` for MARK).
 **Retraining.** `walk-a`, `walk-b`, `walk-c` and `walk-tall-fast` start from nothing or from a released
 checkpoint. `walk-tall` and both MARK policies were trained in several stages from checkpoints that are not
 released, so their last stage cannot be rerun exactly. [`lineage.json`](lineage.json) lists every stage back to the
-random initialization, with hashes. The training commits in the registry are on development branches that are not public;
+random initialization, and says which links were checked against both files and which are inferred. The checkpoint of `mark_s42_r6`, a stage
+of both MARK policies, is missing: their ancestry before `mark_r7_off_s2` is inferred. The training commits in the registry are on development branches that are not public;
 the training code itself is here.
 
 **Use.** Research on a GO2, or in simulation. They were trained for flat ground, do not see obstacles, and do
