@@ -237,6 +237,7 @@ class Stack:
         follow: float = 1.0,
         policy_starts: bool = True,
         bare: bool = False,
+        after_loss: str = "lower",
     ) -> None:
         self.fabric = fabric = Fabric()
         self.tmp = tmp_path
@@ -272,7 +273,7 @@ class Stack:
         bridge = self.modules["lowcmd_bridge_node"]
         self.lowstate_bridge = self.modules["lowstate_bridge_node"].LowStateBridge()
         args = bridge._parse_args(
-            ["--config", str(self.config_path), "--live", "--after-loss", "lower"]
+            ["--config", str(self.config_path), "--live", "--after-loss", after_loss]
         )
         self.bridge = bridge.LowCmdBridge(bridge._build_config(args))
         # The operator's part: the policy node starts only after a release and a press.
