@@ -2,6 +2,8 @@
 
 Detail moved from the front-page README. Dates here are the dates of the runs.
 
+**The runs on the robot are historical experiments** with development code. They do not validate v1.0.0 on hardware: [status](../EVIDENCE.md#hardware-status-of-v100).
+
 ## On-robot walking trials
 
 **First live stands and first walking commands on the GO2 (on-robot trial, 2026-10-07).**
@@ -30,7 +32,7 @@ attribution of that saturation (see [`EVIDENCE.md`](../EVIDENCE.md)) is supersed
 mismatches were live in the 2026-04-21 run (a deploy-only per-step rate
 limiter, all four hip joints set to 0.0 in the deploy config while training
 used +0.1 left / -0.1 right, and `base_lin_vel` fed to the policy as zeros).
-The record identifies which mismatches were present; ranking them is the job of `scripts/deploy_ablation.py` on the `feat/causal-viability-replication` branch, part of the Gate 7 retry on the [Roadmap](VALIDATION.md#roadmap) (see its [superseded-results record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
+The record identifies which mismatches were present; ranking them needs an ablation that has not been reported, part of the Gate 7 retry on the [Roadmap](VALIDATION.md#roadmap) (see its [superseded-results record](superseded_results.md#3-the-gate-7-root-cause-attribution)).
 
 [`EVIDENCE.md`](../EVIDENCE.md) is the verified / inferred / not-validated ledger for every claim here.
 Full milestone trail: [`docs/changelog.md`](changelog.md).
@@ -80,7 +82,7 @@ Physical GO2, 20 October 2026: 0.3 m/s for 4 s, four walks per policy in balance
 ## How the friction was found
 
 1. **The gap.** In the first walks, on 7 October, policy A covered 0.71 m of 1.20 m and turned about 18 of 86 degrees. The same commands in MuJoCo, without joint friction, gave 1.06 m and 66 degrees ([replay table](evidence/2026-10-17_friction_model/candidates/A_2750/mujoco/A_2750_table.md)).
-2. **The measurement.** With the robot hung and its feet off the ground, each joint was ramped slowly in both directions until it broke away. Static friction was 0.24 to 0.35 N m at the hips, 0.17 to 0.34 at the thighs and 0.42 to 0.96 at the calves ([data and probe](https://github.com/yusufdxb/go2-phoenix/tree/e54c66fad7741d063c1b47ec56203c2f5543efb6/docs/hardware/2026-10-07_friction_probe)). The training simulator had none.
+2. **The measurement.** With the robot hung and its feet off the ground, each joint was ramped slowly in both directions until it broke away. Static friction was 0.24 to 0.35 N m at the hips, 0.17 to 0.34 at the thighs and 0.42 to 0.96 at the calves ([data and probe](evidence/2026-10-07_friction_probe/README.md)). The training simulator had none.
 3. **The check.** With the measured values, the MuJoCo replay drops to 0.79 m and 30 degrees. That reproduces much of the gap in simulation, not all of it. Friction that grows under load would fit the rest; it has not been measured.
 4. **The fine-tuning.** B and C each continue from A for 1,000 iterations. B draws static friction around the measured values, C from 0 to 1.6 N m. They also differ in viscous friction (up to 0.05 and up to 0.1), in per-robot jitter (0.15 and none) and in seed, so B against C does not isolate the friction range. MuJoCo predicted 54, 84 and 98 % of the command for A, B and C. The robot gave 68, 99 and 103 %: the same order, further in every case.
 

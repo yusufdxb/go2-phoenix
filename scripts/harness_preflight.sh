@@ -2,6 +2,9 @@
 # harness_preflight.sh
 # Single-command preflight wrapping P1 through P7.
 #
+# HISTORICAL (April 2026). A green run is not evidence that a robot may move:
+# see docs/superseded_results.md, section 8. Kept for its self-test.
+#
 # Usage (Jetson-side, real run):
 #   bash scripts/harness_preflight.sh
 #

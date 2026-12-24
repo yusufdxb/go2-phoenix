@@ -2,6 +2,13 @@
 
 Release-style summary of past Phoenix milestones.
 
+## 2026-12-24: old evidence moved to `main`
+
+- [Superseded results](superseded_results.md) and the [joint friction data](evidence/2026-10-07_friction_probe/README.md) were only on branches that are removed now.
+  Links in the documents of the v1.0.0 tag still point to those branches; use the ones here.
+- `EVIDENCE.md` states the hardware status of v1.0.0: none validated. `phoenix policies` and the playground say "robot trial", not "hardware".
+- The runbook of the April mode switch and `harness_preflight.sh` are marked as historical.
+
 ## 1.0.0, 2026-12-24: the weights
 
 - **The weights of the seven policies are release assets**, under the MIT license, as ONNX and as PyTorch checkpoints. `phoenix fetch`
@@ -138,8 +145,7 @@ root-cause attribution is superseded by three candidate train/deploy
 mismatches (a deploy-only per-step rate limiter, all four hips at 0.0 in
 `configs/sim2real/deploy_stand_v2.yaml` against +/-0.1 in training, and
 `base_lin_vel` fed to the policy as zeros); which dominates is pending
-`scripts/deploy_ablation.py` on the `feat/causal-viability-replication`
-branch. Record: [superseded results](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md).
+an ablation on a development branch that is not public. Record: [superseded results](superseded_results.md).
 
 - `docs/changelog.md`, `README.md`, `EVIDENCE.md`
 - No code, config, or data changes; README and EVIDENCE test count set to the
@@ -178,13 +184,12 @@ offset plus out-of-distribution policy output). v3 attacks the latter via a
 
 > **Superseded (2026-09-30).** The 0.33% sim figure is a legacy raw-action-delta
 > metric, not deploy-equivalent clip activation, so it is not comparable to the
-> 33% hardware figure ([record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#2-every-simulator-slew-saturation-percentage)).
+> 33% hardware figure ([record](superseded_results.md#2-every-simulator-slew-saturation-percentage)).
 > The two-cause diagnosis above is also superseded: three train/deploy
 > mismatches were live in that run (a deploy-only per-step rate limiter, all
 > four hips at 0.0 in `deploy_stand_v2.yaml` against +/-0.1 in training, and
 > `base_lin_vel` fed as zeros), and which dominates is pending
-> `scripts/deploy_ablation.py` on the `feat/causal-viability-replication`
-> branch ([record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)).
+> an ablation that has not been reported ([record](superseded_results.md#3-the-gate-7-root-cause-attribution)).
 
 ## 2026-04-19: two-policy mode switch shipped
 
@@ -209,7 +214,7 @@ cap. A flat-v0 retrain in `ppo_flat.yaml` was the next attempt.
 > superseded by three candidate train/deploy mismatches (deploy-only per-step
 > rate limiter, hips at 0.0 at deploy against +/-0.1 in training,
 > `base_lin_vel` fed as zeros), with the ablation pending
-> ([record](https://github.com/yusufdxb/go2-phoenix/blob/feat/causal-viability-replication/docs/superseded_results.md#3-the-gate-7-root-cause-attribution)). Whether those
+> ([record](superseded_results.md#3-the-gate-7-root-cause-attribution)). Whether those
 > mismatches also applied to this rough-v0 run is not verified.
 
 ## 2026-04-17: pre-lab gates cleared for phoenix-stand

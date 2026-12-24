@@ -1,20 +1,13 @@
 # Mode-switch bringup runbook
 
-Lab-day checklist for the two-policy runtime (stand-v2 @ cmd=0, v3b @ walking).
+> **Historical, April 2026. Do not follow it on a robot.** It is for the April policies and the deploy stack of that time. What applies now: [SAFETY.md](SAFETY.md) and
+> [the checks on the robot](command_ownership.md#checks-on-the-robot-in-january-in-order-of-risk).
 
-## 1. Sync external drive → Jetson
+Checklist for the two-policy runtime (stand-v2 @ cmd=0, v3b @ walking).
 
-On the dev workstation (host):
-- Confirm `checkpoints/phoenix-flat/policy.onnx` is stand-v2 (`md5sum` matches the value in `docs/sessions/retrain_stand_v2_2026-04-19.md`).
-- Confirm `checkpoints/phoenix-flat/v3b/policy.onnx` exists (export done 2026-04-19).
-- `rsync -avL` both dirs to external drive under `go2-phoenix/checkpoints/`.
+## 1. Copy both checkpoints to the robot's computer
 
-On the lab PC:
-- Mount the external drive.
-- `scp -r` of the two dirs into the Jetson's Phoenix checkout (`~/go2-phoenix/checkpoints/phoenix-flat/` and `~/go2-phoenix/checkpoints/phoenix-flat/v3b/`).
-
-On Jetson:
-- `md5sum checkpoints/phoenix-flat/policy.onnx` and `checkpoints/phoenix-flat/v3b/policy.onnx`; both must match the dev-workstation-side hashes.
+Copy `checkpoints/phoenix-flat/` and `checkpoints/phoenix-flat/v3b/`, then compare the hash of each `policy.onnx` with the original.
 
 ## 2. Offline gates on Jetson
 
@@ -35,7 +28,7 @@ Leave all thresholds at spec defaults for the first bringup. `stand_onnx_path` /
 
 ## 4. Three-bridge bringup + estop heartbeat
 
-Unchanged from prior bringup procedure, see `docs/sessions/lab_session_2026-04-16.md` for the sequence. Mode-switch has no ROS 2 topic changes.
+Unchanged from the bringup before it. Mode-switch has no ROS 2 topic changes.
 
 ## 5. Hardware gates
 
@@ -60,27 +53,3 @@ Teleop sequence: `(0, 0, 0)` for 3 s → `(0.3, 0, 0)` for 5 s → `(0, 0, 0)` f
 - G8b: 0.5 m/s instead of 0.3.
 - G8c: yaw only, `(0, 0, 0.5)`.
 - G8e: rapid toggle 1 s walk / 1 s stop × 10 cycles. Confirms hysteresis handles noisy teleop without flutter.
-
-## 6. On green
-
-- Tag `v0.3.0-gate8-mode-switch`.
-- Push external drive + origin.
-- Update `docs/PHOENIX_NEXT_STEPS.md`: mode-switch replaces the v3b-retrain ask.
-- Write `docs/gate8_mode_switch_<date>.md` with parquet evidence.
-
-## 7. Rollback
-
-One flag:
-```yaml
-policy:
-  mode_switch:
-    enabled: false
-```
-Re-run the node. `onnx_path` still points at stand-v2 → node behaves exactly as Gate 7 did on 2026-04-18. No code rollback needed.
-
-## Troubleshooting
-
-- **Node fails to start with `FileNotFoundError: mode_switch.walk_onnx_path missing`** → the v3b ONNX wasn't scp'd to the Jetson. Copy the `phoenix-flat/v3b/` dir over and retry.
-- **Attitude abort during TRANS_TO_WALK** → likely a blend discontinuity. Disable mode switch (rollback), and open a new spec to lengthen `transition_ticks` to 50 or try a cosine blend.
-- **Mode stays STAND even under `(0.5, 0, 0)` cmd** → verify the `/cmd_vel` subscriber is receiving the message (`ros2 topic echo /cmd_vel`). If yes, check `cmd_magnitude` computation: `sqrt(0.5^2) = 0.5 > 0.15`, should have triggered TRANS_TO_WALK.
-- **Rapid state flutter during steady cmd** → raise `enter_walk_thresh` or lower `enter_stand_thresh` to widen the hysteresis band.

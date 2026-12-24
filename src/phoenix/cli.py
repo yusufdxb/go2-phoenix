@@ -27,12 +27,14 @@ def _need_sim(ids: list[str]) -> None:
 def cmd_policies(a: argparse.Namespace) -> int:
     from phoenix.artifacts import policies
 
+    seen = {"hardware": "robot trial", "simulation": "simulation only"}
     for p in policies().values():
         ev = p.data["evidence"]
-        print(f"{p.id:15} {p.data['title']:26} {p.stance:5} {p.evidence:11} {p.sha256[:12]}")
+        print(f"{p.id:15} {p.data['title']:26} {p.stance:5} {seen[p.evidence]:15} {p.sha256[:12]}")
         if a.long:
             print("".join(f"    shown:     {x}\n" for x in ev["shown"]), end="")
             print("".join(f"    not shown: {x}\n" for x in ev["not_shown"]), end="")
+    print("Robot trials used development code. No policy is validated on hardware (EVIDENCE.md).")
     return 0
 
 
